@@ -288,8 +288,11 @@ export const getUserTrustedBy = h<M.UserResolvers['trustedBy']>(
 
 export const getUserTrustsYou = h<M.UserResolvers['trustsYou']>(
   ({ parent, userId }) => {
-    const { trustedUserIds } = parent as DBType<DBUser>;
-    return !!userId && !!trustedUserIds?.includes(userId);
+    const { trustedUserIds, id: requestedUserId } = parent as DBType<DBUser>;
+
+    if (!userId) return false;
+    if (userId === requestedUserId) return true;
+    return !!trustedUserIds?.includes(userId);
   }
 );
 

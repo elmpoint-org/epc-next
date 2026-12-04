@@ -40,7 +40,7 @@ enum CMSBannerColor {
 
 type Query {
   """
-  SCOPE: *
+  SCOPE: userId
 
   get all homepage banners
   """

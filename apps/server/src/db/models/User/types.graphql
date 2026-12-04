@@ -40,11 +40,10 @@ type User {
   timestamp: TS!
 }
 
-"""
-a public-safe subset of User, for user data on unauthenticated paths.
-its fields must remain a subset of User's fields (checked in module.ts).
-"""
+"a public-safe subset of User, for user data on unauthenticated paths."
 type UserPublicFacing {
+  # these fields must be a subset of User's fields (module.ts enforces this)
+
   "unique id (UUIDv4)"
   id: ID!
   "the user's full name"
