@@ -1,15 +1,20 @@
 'use client';
 
-import dayjs from 'dayjs';
+import { dayjs } from '@epc/date-ts/dayjs';
 
 import type { PagePropType } from '../page';
 import { clx } from '@/util/classConcat';
 import { Fragment, useMemo } from 'react';
+import { useMounted } from '@/util/useMounted';
 
 export default function PageStats({ page }: { page: PagePropType }) {
+  const mounted = useMounted();
   const dateUpdated = useMemo(
-    () => dayjs.unix(page.timestamp.updated).format('MMM D, YYYY'),
-    [page],
+    () => {
+      const date = dayjs.unix(page.timestamp.updated);
+      return (mounted ? date : date.utc()).format('MMM D, YYYY');
+    },
+    [mounted, page],
   );
 
   return (
@@ -42,7 +47,7 @@ export default function PageStats({ page }: { page: PagePropType }) {
             !!dateUpdated.length && (
               <span>
                 <span>Last updated </span>
-                <em className="text-nowrap" suppressHydrationWarning>
+                <em className="text-nowrap">
                   {dateUpdated}
                 </em>
               </span>
