@@ -9,13 +9,13 @@ import {
   EVENTS_QUERY,
   InvalidateProvider,
 } from '@/app/calendar/_components/Calendar';
-import { dateTS } from '@epc/date-ts';
+import { useToday } from '@/util/useToday';
 
 const Agenda = lazy(() => import('@/app/calendar/_components/Agenda'));
 
 export default function AgendaToday() {
   // get calendar data
-  const today = dateTS(new Date());
+  const today = useToday();
   const dates = { start: today, end: today };
   const query = useGraphQuery(EVENTS_QUERY, dates);
 

@@ -12,7 +12,7 @@ import { useUser } from '@/app/_ctx/user/context';
 import { Popover, PopoverButton } from '@headlessui/react';
 import EventPopup from '../../_components/EventPopup';
 import { ReactNode, useMemo, useRef } from 'react';
-import { dateFormat, dateTS, dateTSObject } from '@epc/date-ts';
+import { dateFormat, dateTSObject } from '@epc/date-ts';
 import { IconCalendarShare, IconLoader2 } from '@tabler/icons-react';
 import { ActionIcon, Tooltip } from '@mantine/core';
 import Link from 'next/link';
@@ -20,6 +20,7 @@ import ColorText from '@/app/_components/_base/ColorText';
 import AddStayButton from '../../_components/AddStayButton';
 import { UseQueryResult } from '@tanstack/react-query';
 import { ResultOf } from 'gql.tada';
+import { useToday } from '@/util/useToday';
 
 const EVENTS_QUERY = graphql(
   `
@@ -90,12 +91,12 @@ function EventsList({
   header?: ReactNode;
   query: UseQueryResult<ResultOf<typeof EVENTS_QUERY>>;
 }) {
-  const today = useMemo(() => dateTS(new Date()), []);
+  const today = useToday();
   const currentYear = useRef(dateTSObject(today).year());
   const events = useMemo(
-    // eslint-disable-next-line react-hooks/refs
     () =>
       query.data?.staysFromAuthor
+        // eslint-disable-next-line react-hooks/refs
         .filter((ev) => {
           if (filter === 'UPCOMING') return ev.dateStart > today;
           if (filter === 'CURRENT')

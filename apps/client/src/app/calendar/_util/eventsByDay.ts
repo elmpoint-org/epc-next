@@ -3,8 +3,9 @@ import { CalendarProps, EventType } from '../_components/Calendar';
 import { alphabetical } from '@/util/sort';
 import { UseDatesArrayProps, useDatesArray } from './datesArray';
 import { OVERVIEW_NUM_WEEKS } from '../_components/Overview';
-import { dateTS, dateTSObject } from '@epc/date-ts';
+import { dateTSObject } from '@epc/date-ts';
 import { useEventColorIds } from './cabinColorHooks';
+import { useToday } from '@/util/useToday';
 
 export type EventsByDay = {
   date: number;
@@ -87,6 +88,7 @@ export function useEventsByDayInMonth({
 }: { currentlySelected?: number } & UseEventsByDayInMonthProps) {
   const { events, dates: queryDates, selectedDate: firstOfMonth } = props;
 
+  const today = useToday();
   const colorIds = useEventColorIds(events ?? []);
 
   const ebdModifier = useCallback(
@@ -94,7 +96,7 @@ export function useEventsByDayInMonth({
       return {
         ...d,
         isSelected: d.date === currentlySelected,
-        isToday: d.date === dateTS(new Date()),
+        isToday: d.date === today,
         inMonth:
           dateTSObject(d.date).month() === dateTSObject(firstOfMonth).month(),
         events: [...d.unchanged, ...d.arrivals, ...d.departures]
@@ -106,7 +108,7 @@ export function useEventsByDayInMonth({
           .sort(alphabetical((d) => colorIds?.[d.id] ?? 'zzz')),
       };
     },
-    [colorIds, currentlySelected, firstOfMonth],
+    [colorIds, currentlySelected, firstOfMonth, today],
   );
 
   const eventsByDay = useEventsByDay(
