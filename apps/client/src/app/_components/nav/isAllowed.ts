@@ -15,6 +15,5 @@ export function useNavLinkScopeCheck(item: Inside<DeepNavLinks>) {
   if (!Array.isArray(item.scope)) return !!user;
 
   // check scope
-  item.scope.push('ADMIN');
-  return user && scopeCheck(user?.scope, ...item.scope);
+  return !!user && scopeCheck(user.scope, ...item.scope, 'ADMIN');
 }
