@@ -14,7 +14,7 @@ export function useLoginRedirect(redirectTo?: string, defaultValue?: string) {
   const user = useUser();
   const router = useRouter();
   useEffect(() => {
-    if (user) router.push(safeRedirectPath(redirectTo ?? defaultValue));
+    if (user) router.replace(safeRedirectPath(redirectTo ?? defaultValue));
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);

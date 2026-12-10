@@ -11,14 +11,9 @@ export default function LoginBoundaryRedirect() {
   const path = usePathname();
   useEffect(() => {
     const wl = window?.location;
-    const tm = setTimeout(
-      () =>
-        router.push(
-          `/auth/login?${qs.stringify({ to: `${wl.pathname}${wl.search}${wl.hash}` })}`,
-        ),
-      1,
+    router.replace(
+      `/auth/login?${qs.stringify({ to: `${wl.pathname}${wl.search}${wl.hash}` })}`,
     );
-    return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
