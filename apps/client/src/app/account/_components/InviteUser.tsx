@@ -1,25 +1,20 @@
 'use client';
 
-import { FormEvent, useMemo, useState, useTransition } from 'react';
+import { FormEvent, useState, useTransition } from 'react';
 
 import { Button, CloseButton, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 
-import {
-  oldGraphAuth,
-  oldGraphError,
-  graphql,
-  graphAuth,
-} from '@/query/graphql';
+import { graphql, graphAuth } from '@/query/graphql';
 
 import LoadingBlurFrame from '@/app/_components/_base/LoadingBlurFrame';
 import A from '@/app/_components/_base/A';
-import { prettyErrorPlaceholder } from '@/util/prettyErrors';
+import { authErrorMap } from '@/app/auth/_util/authErrors';
 
 export default function InviteUser() {
   const [email, setEmail] = useState('');
   const [isLoading, loading] = useTransition();
-  const [finalEmailLink, setFinalEmailLink] = useState<string | null>(null);
+  const [result, setResult] = useState<InviteResult | null>(null);
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -30,6 +25,8 @@ export default function InviteUser() {
       });
 
     loading(async () => {
+      setResult(null);
+
       const { data, errors } = await graphAuth(
         graphql(`
           mutation PreUserCreate($email: String!) {
@@ -40,25 +37,25 @@ export default function InviteUser() {
         `),
         { email },
       );
+      const code = errors?.[0]?.code;
+
+      // the invite already exists, registration link still works
+      if (code === 'USER_ALREADY_INVITED') {
+        setResult({ link: getRegistrationLink(email), alreadyInvited: true });
+        setEmail('');
+        return;
+      }
+
       if (errors || !data?.preUserCreate) {
         notifications.show({
           color: 'red',
-          message: prettyErrorPlaceholder(errors?.[0]?.code),
+          message: authErrorMap(code),
         });
         return;
       }
 
       // handle success
-      setFinalEmailLink(
-        new URL(
-          `/auth/register?${new URLSearchParams(
-            Object.entries({
-              email: email.trim().toLowerCase(),
-            }),
-          ).toString()}`,
-          window.location.href,
-        ).toString(),
-      );
+      setResult({ link: getRegistrationLink(email), alreadyInvited: false });
       setEmail('');
     });
   }
@@ -100,10 +97,18 @@ export default function InviteUser() {
         </form>
 
         {/* SUCCESS MESSAGE */}
-        {finalEmailLink && (
+        {result && (
           <div className="mt-2 space-y-2 px-2 text-sm text-slate-600 sm:px-4">
             <p>
-              <b>Success!</b> Now direct them to{' '}
+              {result.alreadyInvited ? (
+                <>
+                  That user was <b>already invited.</b> Direct them to{' '}
+                </>
+              ) : (
+                <>
+                  <b>Success!</b> Now direct them to{' '}
+                </>
+              )}
               <A
                 href="/pages/help/account/register"
                 target="_blank"
@@ -115,12 +120,8 @@ export default function InviteUser() {
             </p>
 
             <p>
-              <A
-                target="_blank"
-                rel="noopener noreferrer"
-                href={finalEmailLink}
-              >
-                {finalEmailLink}
+              <A target="_blank" rel="noopener noreferrer" href={result.link}>
+                {result.link}
               </A>
             </p>
           </div>
@@ -130,4 +131,20 @@ export default function InviteUser() {
       </div>
     </>
   );
+}
+
+type InviteResult = {
+  link: string;
+  alreadyInvited: boolean;
+};
+
+function getRegistrationLink(email: string) {
+  return new URL(
+    `/auth/register?${new URLSearchParams(
+      Object.entries({
+        email: email.trim().toLowerCase(),
+      }),
+    ).toString()}`,
+    window.location.href,
+  ).toString();
 }
