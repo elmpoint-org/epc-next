@@ -9,8 +9,8 @@ import { ResultOf } from '@graphql-typed-document-node/core';
 import {
   dateStartOfWeek,
   dateTS,
-  dateTSLocal,
   dateTSObject,
+  TStoDate,
 } from '@epc/date-ts';
 import { dayjs } from '@epc/date-ts/dayjs';
 import { Inside } from '@/util/inferTypes';
@@ -19,6 +19,7 @@ import { createCallbackCtx } from '@/app/_ctx/callback';
 import { useCalendarControls } from '../_util/controls';
 import { useCalendarView, useDisplayByRooms } from '../_util/queryStates';
 import { SetState } from '@/util/stateType';
+import { useToday } from '@/util/useToday';
 
 import Timeline from './Timeline';
 import Controls from './Controls';
@@ -87,6 +88,7 @@ export type QP = 'date' | 'days' | 'rooms' | 'view';
 export default function Calendar() {
   const sq = useSearchParams();
   const router = useRouter();
+  const today = useToday();
 
   // calendar view
   const [view] = useCalendarView();
@@ -109,18 +111,18 @@ export default function Calendar() {
     const num = parseInt(sq.get('date' satisfies QP) ?? '');
     let startDateNum = Number.isFinite(num) ? num : null;
     if (startDateNum === null) {
-      if (daysWithDefault !== 7) return new Date();
-      startDateNum = dateStartOfWeek(dateTS(new Date()));
+      if (daysWithDefault !== 7) return TStoDate(today);
+      startDateNum = dateStartOfWeek(today, false);
     }
     if (view === 'OVERVIEW' || view === 'CALCIUM')
       startDateNum = dateTSObject(startDateNum).startOf('month').unix();
-    return new Date(dateTSLocal(startDateNum) * 1000);
-  }, [daysWithDefault, sq, view]);
+    return TStoDate(startDateNum);
+  }, [daysWithDefault, sq, today, view]);
   function setStartDate(d: typeof startDate) {
     updateQuery('date', dateTS(d));
   }
   function updatePeriod(d: number) {
-    setStartDate(new Date(dateTSLocal(d) * 1000));
+    setStartDate(TStoDate(d));
   }
 
   function updateQuery(key: QP, val: string | number) {

@@ -12,6 +12,7 @@ import { DBCMSBanner } from './source';
 const { scopeDiff, scoped } = getTypedScopeFunctions<ResolverContext>();
 
 export const getCmsBanners = h<M.QueryResolvers['cmsBanners']>(
+  loggedIn(),
   async ({ sources }) => {
     return sources.cms.content.banner.getAll();
   }

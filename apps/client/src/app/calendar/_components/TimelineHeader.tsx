@@ -1,8 +1,9 @@
 import { CalendarProps } from './Calendar';
-import { dateFormat, dateTS } from '@epc/date-ts';
+import { dateFormat } from '@epc/date-ts';
 import { useDatesArray } from '../_util/datesArray';
 import { gridCols } from '../_util/grid';
 import { Children } from '@/util/propTypes';
+import { useToday } from '@/util/useToday';
 
 type TimelineHeaderProps = Pick<CalendarProps, 'days' | 'dates'> & {
   updatePeriod?: CalendarProps['updatePeriod'];
@@ -14,6 +15,7 @@ export default function TimelineHeader({
 }: TimelineHeaderProps) {
   const { days, updatePeriod } = props;
 
+  const today = useToday();
   const gridTemplateColumns = gridCols(days);
   const dates = useDatesArray(props);
 
@@ -35,7 +37,7 @@ export default function TimelineHeader({
               {!noDate && (
                 <span
                   className="flex size-7 items-center justify-center rounded-full font-bold group-hover:group-enabled:bg-slate-300/50 data-[td]:ml-0.5 data-[td]:bg-emerald-700 data-[td]:text-dwhite group-hover:group-enabled:data-[td]:bg-emerald-800"
-                  data-td={date === dateTS(new Date()) || null}
+                  data-td={date === today || null}
                 >
                   {dateFormat(date, 'D')}
                 </span>
