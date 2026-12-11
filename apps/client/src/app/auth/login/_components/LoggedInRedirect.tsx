@@ -11,11 +11,7 @@ import { safeRedirectPath } from '../../_util/loginRedirect';
 export default function LoggedInRedirect({ to }: { to?: string }) {
   const router = useRouter();
   useEffect(() => {
-    const tm = setTimeout(
-      () => router.push(safeRedirectPath(to, '/account')),
-      1,
-    );
-    return () => clearTimeout(tm);
+    router.replace(safeRedirectPath(to, '/account'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
