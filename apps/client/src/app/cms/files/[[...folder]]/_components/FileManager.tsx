@@ -13,6 +13,8 @@ import { SelectedFns, useSelectedFiles } from '../_ctx/selectedFiles';
 import FilesPathBar from './FilesPathBar';
 import FilesList from './FilesList';
 import { encodePath } from '@/util/paths';
+import { useLoading } from '@/util/useLoading';
+import { Inside } from '@/util/inferTypes';
 import { TadaDocumentNode } from 'gql.tada';
 
 const GET_CMS_FILES = graphql(`
@@ -85,26 +87,26 @@ export default function FileManager({ folder }: { folder: string }) {
   const startAfter = lastPage ? getPageCursor(lastPage) : '';
   const isComplete = !startAfter || !!lastPage?.isComplete;
 
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  async function loadMore() {
+  const [isLoadingMore, loading] = useLoading();
+  function loadMore() {
     if (isLoadingMore || !startAfter) return;
     const root = folderParsed;
-    setIsLoadingMore(true);
-    const { data, errors } = await graphAuth(GET_CMS_FILES, {
-      root,
-      startAfter,
+    loading(async () => {
+      const { data, errors } = await graphAuth(GET_CMS_FILES, {
+        root,
+        startAfter,
+      });
+      const page = data?.cmsFiles;
+      if (errors || !page) {
+        console.log(errors?.[0].code ?? errors);
+        notifications.show({ color: 'red', message: 'An error occurred.' });
+        return;
+      }
+      setExtraPages((prev) => ({
+        root,
+        pages: prev.root === root ? [...prev.pages, page] : [page],
+      }));
     });
-    setIsLoadingMore(false);
-    const page = data?.cmsFiles;
-    if (errors || !page) {
-      console.log(errors?.[0].code ?? errors);
-      notifications.show({ color: 'red', message: 'An error occurred.' });
-      return;
-    }
-    setExtraPages((prev) => ({
-      root,
-      pages: prev.root === root ? [...prev.pages, page] : [page],
-    }));
   }
 
   function revalidate() {
@@ -125,6 +127,13 @@ export default function FileManager({ folder }: { folder: string }) {
     folderParsed,
     select: selectFns,
     revalidate,
+    listState: {
+      newLoad: query.isFetching || isUnfetched,
+      hasError: query.isError,
+      isComplete,
+      isLoadingMore,
+      onLoadMore: loadMore,
+    },
   };
 
   return (
@@ -135,14 +144,7 @@ export default function FileManager({ folder }: { folder: string }) {
           <FilesPathBar {...fileManagerProps} />
 
           {/* main files list */}
-          <FilesList
-            {...fileManagerProps}
-            newLoad={query.isFetching || isUnfetched}
-            hasError={query.isError}
-            isComplete={isComplete}
-            isLoadingMore={isLoadingMore}
-            onLoadMore={loadMore}
-          />
+          <FilesList {...fileManagerProps} />
         </div>
       </SkeletonProvider>
     </>
@@ -175,4 +177,15 @@ export type FileManagerProps = {
   folders: FoldersType | undefined;
   select: SelectedFns;
   revalidate: () => void;
+  listState: {
+    newLoad: boolean;
+    hasError: boolean;
+    isComplete: boolean;
+    isLoadingMore: boolean;
+    onLoadMore: () => void;
+  };
 };
+
+export type FolderItem = { type: 'folder'; path: string };
+export type FileItem = { type: 'file' } & Inside<FilesType>;
+export type ListItem = FolderItem | FileItem;

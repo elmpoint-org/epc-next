@@ -19,40 +19,6 @@ const { scoped, scopeDiff } = getTypedScopeFunctions<ResolverContext>();
 /** the content type stored for files with an unknown extension */
 const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
-/** validates the segments shared by file and folder paths */
-const validatePathSegments = (path: string) => {
-  const segments = path.replace(/\/$/, '').split('/');
-  if (segments.some((it) => !it.length)) throw err('EMPTY_PATH_SEGMENT');
-  if (segments.some((it) => it === '.' || it === '..'))
-    throw err('BAD_PATH_SEGMENT');
-};
-
-/** validates a folder path. an empty path is the bucket root. */
-const validateFolderPath = (path: string) => {
-  if (!path.length) return;
-  if (!path.match(/^\w/)) throw err('BAD_FOLDER_NAME');
-  if (!path.match(/\/$/)) throw err('ROOT_FOLDER_MISSING_TRAILING_SLASH');
-  validatePathSegments(path);
-};
-
-/** validates a file path, including its filename. */
-const validateFilePath = (path: string) => {
-  if (!path.length) throw err('EMPTY_PATH');
-  if (path.match(/\/$/)) throw err('FILE_PATH_TRAILING_SLASH');
-  validatePathSegments(path);
-};
-
-/** formats a failed per-item operation result from a thrown error */
-const failure = (path: string, e: unknown) => {
-  const code = (e as { extensions?: { code?: unknown } })?.extensions?.code;
-  if (typeof code !== 'string') console.log(e);
-  return {
-    path,
-    ok: false,
-    error: typeof code === 'string' ? code : 'S3_ERROR',
-  };
-};
-
 export const getCmsFiles = h<M.QueryResolvers['cmsFiles']>(
   loggedIn(),
   async ({ args: { root, startAfter, max, recursive } }) => {
@@ -206,3 +172,37 @@ export const getCmsFilePresignedURL = h<M.CMSFileResolvers['presignedURL']>(
     return s3.getSignedUrl({ bucket: BUCKET, path });
   },
 );
+
+/** validates the segments shared by file and folder paths */
+function validatePathSegments(path: string) {
+  const segments = path.replace(/\/$/, '').split('/');
+  if (segments.some((it) => !it.length)) throw err('EMPTY_PATH_SEGMENT');
+  if (segments.some((it) => it === '.' || it === '..'))
+    throw err('BAD_PATH_SEGMENT');
+}
+
+/** validates a folder path. an empty path is the bucket root. */
+function validateFolderPath(path: string) {
+  if (!path.length) return;
+  if (!path.match(/^\w/)) throw err('BAD_FOLDER_NAME');
+  if (!path.match(/\/$/)) throw err('ROOT_FOLDER_MISSING_TRAILING_SLASH');
+  validatePathSegments(path);
+}
+
+/** validates a file path, including its filename. */
+function validateFilePath(path: string) {
+  if (!path.length) throw err('EMPTY_PATH');
+  if (path.match(/\/$/)) throw err('FILE_PATH_TRAILING_SLASH');
+  validatePathSegments(path);
+}
+
+/** formats a failed per-item operation result from a thrown error */
+function failure(path: string, e: unknown): M.CMSFileOperationResult {
+  const code = (e as { extensions?: { code?: unknown } })?.extensions?.code;
+  if (typeof code !== 'string') console.log(e);
+  return {
+    path,
+    ok: false,
+    error: typeof code === 'string' ? code : 'S3_ERROR',
+  };
+}

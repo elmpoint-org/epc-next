@@ -1,9 +1,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 
-import { Inside } from '@/util/inferTypes';
-
-import { FileManagerProps } from './FileManager';
+import { FileManagerProps, ListItem } from './FileManager';
 import Checkbox from './Checkbox';
 import { ActionIcon, Tooltip } from '@mantine/core';
 import {
@@ -17,16 +15,13 @@ import { IconType } from '@/util/iconType';
 import { clmx } from '@/util/classConcat';
 import { encodePath } from '@/util/paths';
 
-export default function FilesListItem(
-  props: FileManagerProps &
-    (
-      | { file: FileType; folderPath?: undefined }
-      | { folderPath: string; file?: undefined }
-    ),
-) {
+export default function FilesListItem({
+  item,
+  ...props
+}: { item: ListItem } & FileManagerProps) {
   const { folderParsed, select } = props;
-  const isFolder = typeof props.folderPath === 'string';
-  const path = props.folderPath ?? props.file?.path ?? '';
+  const isFolder = item.type === 'folder';
+  const path = item.path;
 
   const isSelected = useMemo(() => select.isSelected(path), [path, select]);
 
@@ -108,8 +103,6 @@ export default function FilesListItem(
     </>
   );
 }
-
-type FileType = Inside<FileManagerProps['files']>;
 
 function FileIcon({
   icon: Icon,

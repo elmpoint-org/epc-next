@@ -1,31 +1,28 @@
-import { Fragment } from 'react';
-
 import { Button } from '@mantine/core';
 import { IconLoader2 } from '@tabler/icons-react';
 
 import { useSkeleton } from '@/app/_ctx/skeleton/context';
 
-import { FileManagerProps } from './FileManager';
+import {
+  FileItem,
+  FileManagerProps,
+  FolderItem,
+  ListItem,
+} from './FileManager';
 import FilesListItem from './FilesListItem';
 import SelectionActions from './SelectionActions';
 
-export default function FilesList({
-  newLoad,
-  hasError,
-  isComplete,
-  isLoadingMore,
-  onLoadMore,
-  ...props
-}: {
-  newLoad?: boolean;
-  hasError?: boolean;
-  isComplete: boolean;
-  isLoadingMore: boolean;
-  onLoadMore: () => void;
-} & FileManagerProps) {
-  const { files, folders } = props;
+export default function FilesList(props: FileManagerProps) {
+  const { files, folders, listState } = props;
+  const { newLoad, hasError, isComplete, isLoadingMore, onLoadMore } =
+    listState;
   const isSkeleton = useSkeleton();
   const isEmpty = !files?.length && !folders?.length;
+
+  const items: ListItem[] = [
+    ...(folders ?? []).map((path): FolderItem => ({ type: 'folder', path })),
+    ...(files ?? []).map((f): FileItem => ({ type: 'file', ...f })),
+  ];
 
   return (
     <>
@@ -38,15 +35,8 @@ export default function FilesList({
 
         {/* files list */}
         <div className="flex flex-col">
-          {folders?.map((path) => (
-            <Fragment key={path}>
-              <FilesListItem folderPath={path} {...props} />
-            </Fragment>
-          ))}
-          {files?.map((f) => (
-            <Fragment key={f.path}>
-              <FilesListItem file={f} {...props} />
-            </Fragment>
+          {items.map((item) => (
+            <FilesListItem key={item.path} item={item} {...props} />
           ))}
 
           {/* SKELETON */}

@@ -1,8 +1,17 @@
 import { notifications } from '@mantine/notifications';
+import { ResultOf } from '@graphql-typed-document-node/core';
 
+import { graphql } from '@/query/graphql';
 import { prettyError } from '@/util/prettyErrors';
 
-type FileOperationResult = { path: string; ok: boolean; error: string | null };
+export const FILE_OPERATION_RESULT = graphql(`
+  fragment FileOperationResult on CMSFileOperationResult @_unmask {
+    path
+    ok
+    error
+  }
+`);
+export type FileOperationResult = ResultOf<typeof FILE_OPERATION_RESULT>;
 
 const fileError = prettyError(
   {

@@ -8,17 +8,21 @@ import { graphAuth, graphql } from '@/query/graphql';
 import { ModalFrame, ModalFrameFooter, FileModalProps } from '@/app/_components/_base/ModalFrame';
 import FocusOnRender from '@/app/_components/_base/FocusOnRender';
 import OverwriteWarning from '../OverwriteWarning';
-import { notifyFileErrors } from './errors';
+import { FILE_OPERATION_RESULT, notifyFileErrors } from './errors';
 
-const RENAME_FILE = graphql(`
-  mutation CmsFileMove($changes: [CMSFileMoveChanges!]!, $overwrite: Boolean) {
-    cmsFileMove(changes: $changes, copy: false, overwrite: $overwrite) {
-      path
-      ok
-      error
+const RENAME_FILE = graphql(
+  `
+    mutation CmsFileMove(
+      $changes: [CMSFileMoveChanges!]!
+      $overwrite: Boolean
+    ) {
+      cmsFileMove(changes: $changes, copy: false, overwrite: $overwrite) {
+        ...FileOperationResult
+      }
     }
-  }
-`);
+  `,
+  [FILE_OPERATION_RESULT],
+);
 
 export default function RenameModal(props: { path: string } & FileModalProps) {
   const { show, onHide, path, currentFolder } = props;

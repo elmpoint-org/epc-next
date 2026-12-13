@@ -4,29 +4,31 @@ import { Button, CloseButton, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 
 import { graphAuth, graphql } from '@/query/graphql';
+import { VariablesOf } from '@graphql-typed-document-node/core';
 
 import { ModalFrame, ModalFrameFooter, FileModalProps } from '@/app/_components/_base/ModalFrame';
 import FocusOnRender from '@/app/_components/_base/FocusOnRender';
 import OverwriteWarning from '../OverwriteWarning';
-import { notifyFileErrors } from './errors';
+import { FILE_OPERATION_RESULT, notifyFileErrors } from './errors';
 
-const MOVE_FILES = graphql(`
-  mutation CmsFileMove(
-    $changes: [CMSFileMoveChanges!]!
-    $copy: Boolean
-    $overwrite: Boolean
-    $root: String!
-  ) {
-    cmsFileMove(changes: $changes, copy: $copy, overwrite: $overwrite) {
-      path
-      ok
-      error
+const MOVE_FILES = graphql(
+  `
+    mutation CmsFileMove(
+      $changes: [CMSFileMoveChanges!]!
+      $copy: Boolean
+      $overwrite: Boolean
+      $root: String!
+    ) {
+      cmsFileMove(changes: $changes, copy: $copy, overwrite: $overwrite) {
+        ...FileOperationResult
+      }
+      cmsFileCreateFolder(root: $root)
     }
-    cmsFileCreateFolder(root: $root)
-  }
-`);
+  `,
+  [FILE_OPERATION_RESULT],
+);
 
-type MoveChange = { path: string; newPath: string };
+type MoveChange = VariablesOf<typeof MOVE_FILES>['changes'][number];
 
 export default function MoveCopyModal(
   props: { selected: string[] } & FileModalProps,
