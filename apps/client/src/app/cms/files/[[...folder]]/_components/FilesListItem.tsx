@@ -15,6 +15,7 @@ import {
 import { siteDomain } from '@/util/dev';
 import { IconType } from '@/util/iconType';
 import { clmx } from '@/util/classConcat';
+import { encodePath } from '@/util/paths';
 
 export default function FilesListItem(
   props: FileManagerProps &
@@ -29,7 +30,7 @@ export default function FilesListItem(
 
   const isSelected = useMemo(() => select.isSelected(path), [path, select]);
 
-  const fileHref = `/cms/file${isFolder ? 's' : ''}/${path}`;
+  const fileHref = `/cms/${isFolder ? 'files' : 'file'}/${encodePath(path)}`;
   const readablePath = path.replace(folderParsed, '');
 
   return (

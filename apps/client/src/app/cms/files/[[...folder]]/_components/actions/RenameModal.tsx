@@ -110,7 +110,7 @@ export default function RenameModal(props: { path: string } & FileModalProps) {
 
             {warning && (
               <OverwriteWarning>
-                A file already exists with that name and will be overwitten.
+                A file already exists with that name and will be overwritten.
               </OverwriteWarning>
             )}
 

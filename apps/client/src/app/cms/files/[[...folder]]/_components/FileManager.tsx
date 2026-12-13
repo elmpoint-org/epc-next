@@ -12,6 +12,7 @@ import { SkeletonProvider } from '@/app/_ctx/skeleton/context';
 import { SelectedFns, useSelectedFiles } from '../_ctx/selectedFiles';
 import FilesPathBar from './FilesPathBar';
 import FilesList from './FilesList';
+import { encodePath } from '@/util/paths';
 import { TadaDocumentNode } from 'gql.tada';
 
 const GET_CMS_FILES = graphql(`
@@ -51,7 +52,7 @@ export default function FileManager({ folder }: { folder: string }) {
   }, [folder]);
   // set new folder value
   function setFolder(p: string) {
-    router.push('/cms/files/' + p);
+    router.push('/cms/files/' + encodePath(p));
   }
 
   // db query
@@ -152,7 +153,18 @@ export default function FileManager({ folder }: { folder: string }) {
 function getPageCursor(page: FilesPage) {
   const lastFile = page.files.at(-1)?.path ?? '';
   const lastFolder = page.folders.at(-1) ?? '';
-  return lastFile > lastFolder ? lastFile : lastFolder;
+  return compareKeys(lastFile, lastFolder) > 0 ? lastFile : lastFolder;
+}
+
+/** compares s3 keys the way s3 orders them, by utf-8 bytes */
+function compareKeys(a: string, b: string) {
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(a);
+  const bBytes = encoder.encode(b);
+  const shared = Math.min(aBytes.length, bBytes.length);
+  for (let i = 0; i < shared; i++)
+    if (aBytes[i] !== bBytes[i]) return aBytes[i] - bBytes[i];
+  return aBytes.length - bBytes.length;
 }
 
 export type FileManagerProps = {

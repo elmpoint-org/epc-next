@@ -38,5 +38,6 @@ export async function confirmAndDelete(folder: string, files: string[]) {
   }
 
   notifyFileErrors(results, 'deleted');
-  return results.some((it) => it.ok);
+  // a folder delete can remove some contents before failing, so revalidate regardless
+  return true;
 }

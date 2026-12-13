@@ -1,8 +1,16 @@
 import { notifications } from '@mantine/notifications';
 
-import { prettyErrorPlaceholder } from '@/util/prettyErrors';
+import { prettyError } from '@/util/prettyErrors';
 
 type FileOperationResult = { path: string; ok: boolean; error: string | null };
+
+const fileError = prettyError(
+  {
+    __DEFAULT: 'An error occurred.',
+    SAME_PATH: 'That file is already at that path.',
+  },
+  (s) => `Error: ${s}`,
+);
 
 /** notifies how many operations failed, naming the error when they all failed the same way */
 export function notifyFileErrors(results: FileOperationResult[], verb: string) {
@@ -16,6 +24,6 @@ export function notifyFileErrors(results: FileOperationResult[], verb: string) {
     title: 'Error',
     message:
       `${count} couldn’t be ${verb}.` +
-      (codes.length === 1 ? ` ${prettyErrorPlaceholder(codes[0])}` : ''),
+      (codes.length === 1 ? ` ${fileError(codes[0])}` : ''),
   });
 }

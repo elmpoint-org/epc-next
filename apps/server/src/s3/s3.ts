@@ -189,36 +189,30 @@ export async function deleteFolder(fp: FilePath) {
   let ContinuationToken: string | undefined;
   do {
     // list all files
-    const files = await s3
-      .send(
-        new ListObjectsV2Command({
-          Bucket: fp.bucket,
-          Prefix: fp.path,
-          ContinuationToken,
-        })
-      )
-      .catch(() => {});
+    const files = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: fp.bucket,
+        Prefix: fp.path,
+        ContinuationToken,
+      })
+    );
+    ContinuationToken = files?.NextContinuationToken;
+
     if (files?.KeyCount && files.Contents) {
-      const status = await s3
-        .send(
-          new DeleteObjectsCommand({
-            Bucket: fp.bucket,
-            Delete: {
-              Objects: files.Contents.map((f) => ({ Key: f.Key })),
-              Quiet: false,
-            },
-          })
-        )
-        .catch(() => {});
+      const status = await s3.send(
+        new DeleteObjectsCommand({
+          Bucket: fp.bucket,
+          Delete: {
+            Objects: files.Contents.map((f) => ({ Key: f.Key })),
+            Quiet: false,
+          },
+        })
+      );
       deleted += status?.Deleted?.length ?? 0;
       if (status?.Errors)
         status.Errors.map(({ Key, Code }) => {
           if (Key && Code) errors.push({ key: Key, code: Code });
         });
-
-      // recurse if necessary
-      if (files.NextContinuationToken)
-        ContinuationToken = files.NextContinuationToken;
     }
   } while (ContinuationToken);
 

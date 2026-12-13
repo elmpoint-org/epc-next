@@ -147,6 +147,8 @@ export const cmsFileMove = h<M.MutationResolvers['cmsFileMove']>(
           validateFilePath(path);
           validateFilePath(newPath);
 
+          if (path === newPath) return { path, ok: false, error: 'SAME_PATH' };
+
           if (overwrite !== true) {
             const exists = await s3.doesFileExist({
               bucket: BUCKET,
