@@ -8,6 +8,7 @@ import {
   QuerySK,
   QueryAllOpts,
   KeyValueType,
+  KeyType,
   NO_SORT_KEY,
 } from './db';
 import { randomUUID as uuid } from 'node:crypto';
@@ -104,11 +105,50 @@ abstract class Model<Type extends KeyValueType> {
 
   /**
    * get all items stored in table
+   * @param opts.fields only these attributes, instead of the entire item
    * @param opts.max fail instead of returning more than this many items
    * @returns all table items
    */
-  async getAll(opts?: { max?: number }) {
+  getAll<Fields extends readonly (keyof DBType<Type>)[]>(
+    opts: { fields: Fields; max?: number }
+  ): Promise<Pick<DBType<Type>, Fields[number]>[]>;
+  /**
+   * get all items stored in table
+   * @param opts.max fail instead of returning more than this many items
+   * @returns all table items
+   */
+  getAll(opts?: { max?: number }): Promise<DBType<Type>[]>;
+  async getAll(opts?: {
+    max?: number;
+    fields?: readonly (keyof DBType<Type>)[];
+  }) {
     return this.DBgetAll(opts);
+  }
+
+  /**
+   * get a single page of items.
+   * @param opts.limit number of items to return
+   * @param opts.after cursor returned as `nextCursor` by a previous call
+   * @returns the items, and the cursor for the next page if there is one
+   */
+  async getAllPaginated(opts: { limit: number; after?: string }) {
+    const { limit, after } = opts;
+
+    const page = await this.db.query({
+      query: {
+        primaryKey: ['type', this.type],
+        sortKey: NO_SORT_KEY,
+      },
+      limit,
+      exclusiveStartKey: after ? this.decodeCursor(after) : undefined,
+    });
+
+    return {
+      items: page.items as DBType<Type>[],
+      nextCursor: page.lastEvaluatedKey
+        ? this.encodeCursor(page.lastEvaluatedKey)
+        : undefined,
+    };
   }
 
   /**
@@ -224,13 +264,22 @@ abstract class Model<Type extends KeyValueType> {
 
     return ids.map((id) => items?.find((it) => it.id === id));
   }
-  private async DBgetAll(opts?: { max?: number }) {
+  private async DBgetAll(opts?: {
+    max?: number;
+    fields?: readonly (keyof DBType<Type>)[];
+  }) {
+    const { max, fields } = opts ?? {};
+
     return (await this.db.queryAll({
       query: {
         primaryKey: ['type', this.type],
         sortKey: NO_SORT_KEY,
       },
-      max: opts?.max,
+      max,
+      // primary key attributes are always included, so items stay well-formed
+      fields: fields
+        ? ([...new Set(['id', 'type', ...fields])] as string[])
+        : undefined,
     })) as DBType<Type>[];
   }
   private async DBfind(key: string, value: unknown) {
@@ -241,6 +290,13 @@ abstract class Model<Type extends KeyValueType> {
         sortKey: [key, '=', value],
       },
     })) as DBType<Type>[];
+  }
+
+  private encodeCursor(key: KeyType) {
+    return Buffer.from(JSON.stringify(key)).toString('base64');
+  }
+  private decodeCursor(cursor: string) {
+    return JSON.parse(Buffer.from(cursor, 'base64').toString()) as KeyType;
   }
 
   private async DBcreateMultiple(items_: InitialType<Type>[]) {

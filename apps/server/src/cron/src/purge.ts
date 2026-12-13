@@ -9,26 +9,46 @@ export async function purgeCooldown() {
           id
         }
       }
-    `)
+    `),
   );
 }
 
 export async function purgeCMSImages() {
-  // get data
-  const { data: d1, errors: e1 } = await graph(
-    graphql(`
-      query CmsPages {
-        cmsPages {
-          content
+  // collect every image id referenced by any page's content
+  const referenced = new Set<string>();
+  let after: string | undefined;
+
+  do {
+    const { data, errors } = await graph(
+      graphql(`
+        query CmsPagesPaginated($after: String, $limit: Int!) {
+          cmsPagesPaginated(after: $after, limit: $limit) {
+            items {
+              content
+            }
+            nextCursor
+          }
         }
+      `),
+      { after, limit: 10 },
+    );
+    if (errors || !data?.cmsPagesPaginated) {
+      console.error(errors);
+      return;
+    }
+
+    const { items, nextCursor } = data.cmsPagesPaginated;
+    for (const page of items) {
+      const matches = (page.content ?? '').matchAll(
+        /\/cms\/image\/([0-9a-f\-]+)/g,
+      );
+      for (const m of matches) {
+        referenced.add(m[1]);
       }
-    `)
-  );
-  if (e1 || !d1?.cmsPages) {
-    console.error(e1);
-    return;
-  }
-  const pages = d1.cmsPages;
+    }
+
+    after = nextCursor ?? undefined;
+  } while (after);
 
   const { data: d2, errors: e2 } = await graph(
     graphql(`
@@ -37,7 +57,7 @@ export async function purgeCMSImages() {
           id
         }
       }
-    `)
+    `),
   );
   if (e2 || !d2?.cmsImages) {
     console.error(e2);
@@ -45,15 +65,13 @@ export async function purgeCMSImages() {
   }
 
   // find unused images
-  const imagesInDB = d2.cmsImages.filter((it) => !!it).map((it) => it.id);
-  const content = d1.cmsPages.map((it) => it?.content ?? '').join('');
-  const imageIdsInContent = Array.from(
-    content.matchAll(/\/cms\/image\/([0-9a-f\-]+)/g),
-    (m) => m[1]
-  );
-  const imagesToDelete = imagesInDB.filter(
-    (id) => !imageIdsInContent.includes(id)
-  );
+  const imagesToDelete = d2.cmsImages
+    .filter((it) => !!it)
+    .map((it) => it.id)
+    .filter((id) => !referenced.has(id));
+
+  // deletions are irreversible
+  console.log(`${imagesToDelete.length} unused images to delete`);
 
   // delete images
   const { data } = await graph(
@@ -64,7 +82,7 @@ export async function purgeCMSImages() {
         }
       }
     `),
-    { ids: imagesToDelete }
+    { ids: imagesToDelete },
   );
 
   return data?.cmsImageDeleteMultiple;

@@ -8,9 +8,9 @@ import { SkeletonProvider } from '@/app/_ctx/skeleton/context';
 import PagesList from './PagesList';
 import NewPageButton from './NewPageButton';
 
-const GET_PAGES_QUERY = graphql(`
-  query CmsPages {
-    cmsPages {
+const GET_PAGES_SUMMARY_QUERY = graphql(`
+  query CmsPagesSummary {
+    cmsPagesSummary {
       id
       slug
       title
@@ -26,15 +26,22 @@ const GET_PAGES_QUERY = graphql(`
     }
   }
 `);
-export type PagesType = ResultOf<typeof GET_PAGES_QUERY>['cmsPages'];
-export const GET_PAGES_QUERY_KEY = [GET_PAGES_QUERY, {}] as const;
+export type PagesType = ResultOf<
+  typeof GET_PAGES_SUMMARY_QUERY
+>['cmsPagesSummary'];
+export const GET_PAGES_SUMMARY_QUERY_KEY = [
+  GET_PAGES_SUMMARY_QUERY,
+  {},
+] as const;
 export const revalidatePagesList = () =>
-  queryClient.invalidateQueries({ queryKey: [GET_PAGES_QUERY, {}] });
+  queryClient.invalidateQueries({
+    queryKey: [GET_PAGES_SUMMARY_QUERY, {}],
+  });
 
 // COMPONENT
 export default function PagesContainer() {
-  const pagesQuery = useGraphQuery(...GET_PAGES_QUERY_KEY);
-  const pages = pagesQuery.data?.cmsPages ?? null;
+  const pagesQuery = useGraphQuery(...GET_PAGES_SUMMARY_QUERY_KEY);
+  const pages = pagesQuery.data?.cmsPagesSummary ?? null;
 
   return (
     <>

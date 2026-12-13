@@ -67,7 +67,7 @@ export class SimpleDynamo {
    *
    * [see the list of valid operands](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-KeyConditionExpression)
    *
-   * @param {*} options { index, query, limit?{number}, exclusiveStartKey?{KeyType} }
+   * @param {*} options { index, query, limit?{number}, exclusiveStartKey?{KeyType}, fields?{string[]} }
    * @example
    *
    * query({
@@ -91,6 +91,7 @@ export class SimpleDynamo {
       },
       limit,
       exclusiveStartKey,
+      fields,
     } = opts;
 
     // run query
@@ -102,6 +103,9 @@ export class SimpleDynamo {
         (!!operand // sort key expression...
           ? ` AND ${N(sortKey)} ${operand} ${sortVals.map(V).join(' AND ')}`
           : ''),
+      ...(fields?.length && {
+        ProjectionExpression: fields.map(N).join(', '),
+      }),
       ...expressionAttributes(),
     };
     if (index) params.IndexName = index;
@@ -286,6 +290,8 @@ export type QueryOpts<Op extends QueryOp | null> = {
   };
   limit?: number;
   exclusiveStartKey?: KeyType;
+  /** only return these attributes, instead of the whole item */
+  fields?: readonly string[];
 };
 
 export type QueryAllOpts = Omit<QueryOpts<QueryOp | null>, 'limit'> & {
