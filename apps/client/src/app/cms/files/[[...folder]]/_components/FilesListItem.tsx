@@ -16,26 +16,28 @@ import { siteDomain } from '@/util/dev';
 import { IconType } from '@/util/iconType';
 import { clmx } from '@/util/classConcat';
 
-export default function FilesListItem({
-  file,
-  folderParsed,
-  select,
-}: { file: FileType } & FileManagerProps) {
-  const isSelected = useMemo(
-    () => select.isSelected(file.path),
-    [file.path, select],
-  );
+export default function FilesListItem(
+  props: FileManagerProps &
+    (
+      | { file: FileType; folderPath?: undefined }
+      | { folderPath: string; file?: undefined }
+    ),
+) {
+  const { folderParsed, select } = props;
+  const isFolder = typeof props.folderPath === 'string';
+  const path = props.folderPath ?? props.file?.path ?? '';
 
-  const isFolder = file.path.at(-1) === '/';
-  const fileHref = `/cms/file${isFolder ? 's' : ''}/${file.path}`;
-  const readablePath = file.path.replace(folderParsed, '');
+  const isSelected = useMemo(() => select.isSelected(path), [path, select]);
+
+  const fileHref = `/cms/file${isFolder ? 's' : ''}/${path}`;
+  const readablePath = path.replace(folderParsed, '');
 
   return (
     <>
       <div
         onClick={(e) => {
           e.currentTarget.focus();
-          select.toggle(file.path);
+          select.toggle(path);
         }}
         data-s={isSelected || null}
         className="group py-1"
@@ -47,9 +49,7 @@ export default function FilesListItem({
             <Checkbox
               checked={isSelected}
               onChange={(v) =>
-                v
-                  ? select.selectFile(file.path)
-                  : select.deselectFile(file.path)
+                v ? select.selectFile(path) : select.deselectFile(path)
               }
             />
 

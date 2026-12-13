@@ -8,11 +8,20 @@ import { graphAuth, graphql } from '@/query/graphql';
 import { ModalFrame, ModalFrameFooter, FileModalProps } from '@/app/_components/_base/ModalFrame';
 import FocusOnRender from '@/app/_components/_base/FocusOnRender';
 import OverwriteWarning from '../OverwriteWarning';
+import { notifyFileErrors } from './errors';
 
-export default function RenameModal(
-  props: { path: string; folderContents: string[] } & FileModalProps,
-) {
-  const { show, onHide, path, currentFolder, folderContents } = props;
+const RENAME_FILE = graphql(`
+  mutation CmsFileMove($changes: [CMSFileMoveChanges!]!, $overwrite: Boolean) {
+    cmsFileMove(changes: $changes, copy: false, overwrite: $overwrite) {
+      path
+      ok
+      error
+    }
+  }
+`);
+
+export default function RenameModal(props: { path: string } & FileModalProps) {
+  const { show, onHide, path, currentFolder } = props;
   const filename = path?.replace(currentFolder, '') ?? '';
 
   const [text, setText] = useState('');
@@ -32,45 +41,35 @@ export default function RenameModal(
 
   const [isLoading, loading] = useTransition();
   function handleSubmit() {
-    if (!text.length || text.match('/'))
+    const newName = text.trim();
+    if (!newName.length || newName.match('/'))
       return notifications.show({ color: 'red', message: 'Invalid file name' });
+    if (newName === filename) return;
 
     loading(async () => {
-      // first, check for file conflicts in new location
-      if (text.trim() === filename) return;
-      if (!warning) {
-        if (folderContents.includes(text.trim())) {
-          setWarning(true);
-          return;
-        }
-      }
-
-      // run operation
-      const { data, errors } = await graphAuth(
-        graphql(`
-          mutation CmsFileMove(
-            $changes: [CMSFileMoveChanges!]!
-            $copy: Boolean
-          ) {
-            cmsFileMove(changes: $changes, copy: $copy)
-          }
-        `),
-        {
-          copy: false,
-          changes: [
-            {
-              path: currentFolder + filename,
-              newPath: currentFolder + text.trim(),
-            },
-          ],
-        },
-      );
-      if (errors || !data?.cmsFileMove) {
+      const { data, errors } = await graphAuth(RENAME_FILE, {
+        changes: [
+          {
+            path: currentFolder + filename,
+            newPath: currentFolder + newName,
+          },
+        ],
+        overwrite: warning,
+      });
+      const result = data?.cmsFileMove?.[0];
+      if (errors || !result) {
         console.log(errors?.[0].code ?? errors);
         notifications.show({
           color: 'red',
           message: 'An error occurred.',
         });
+        return;
+      }
+
+      if (!result.ok) {
+        // an existing file is only replaced once the user confirms
+        if (result.error === 'FILE_EXISTS') return setWarning(true);
+        notifyFileErrors([result], 'renamed');
         return;
       }
 
@@ -100,7 +99,10 @@ export default function RenameModal(
               placeholder="filename.jpg"
               aria-label="New filename"
               value={text}
-              onChange={({ currentTarget: { value: v } }) => setText(v)}
+              onChange={({ currentTarget: { value: v } }) => {
+                setText(v);
+                setWarning(false);
+              }}
               rightSection={<CloseButton onClick={() => setText('')} />}
               ref={textboxRef}
             />

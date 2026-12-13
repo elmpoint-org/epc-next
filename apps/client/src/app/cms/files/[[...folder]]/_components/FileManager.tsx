@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { notifications } from '@mantine/notifications';
 
-import { getGQLError, graphql } from '@/query/graphql';
+import { getGQLError, graphAuth, graphql } from '@/query/graphql';
 import { queryClient, useGraphQuery } from '@/query/query';
 import { ResultOf, VariablesOf } from '@graphql-typed-document-node/core';
 
@@ -14,18 +15,21 @@ import FilesList from './FilesList';
 import { TadaDocumentNode } from 'gql.tada';
 
 const GET_CMS_FILES = graphql(`
-  query Files($root: String, $recursive: Boolean) {
-    cmsFiles(root: $root, recursive: $recursive) {
+  query Files($root: String, $startAfter: String) {
+    cmsFiles(root: $root, startAfter: $startAfter, recursive: false) {
       files {
         path
         lastModified
         size
       }
+      folders
       isComplete
     }
   }
 `);
-type FilesType = (ResultOf<typeof GET_CMS_FILES>['cmsFiles'] & {})['files'];
+type FilesPage = NonNullable<ResultOf<typeof GET_CMS_FILES>['cmsFiles']>;
+type FilesType = FilesPage['files'];
+type FoldersType = FilesPage['folders'];
 
 const DEBOUNCE_MS = 200;
 const INVALID_PATH = '////';
@@ -53,7 +57,7 @@ export default function FileManager({ folder }: { folder: string }) {
   // db query
   const QUERY = [
     GET_CMS_FILES,
-    { root: folderParsed, recursive: false },
+    { root: folderParsed },
   ] satisfies [TadaDocumentNode, VariablesOf<typeof GET_CMS_FILES>];
   const query = useGraphQuery(...QUERY, {
     retry(_, error) {
@@ -62,21 +66,61 @@ export default function FileManager({ folder }: { folder: string }) {
       return true;
     },
   });
-  const files = query.data?.cmsFiles?.files;
+  const firstPage = query.data?.cmsFiles;
+
+  // pages after the first, tagged with their folder so navigating away discards them
+  const [extraPages, setExtraPages] = useState<{
+    root: string;
+    pages: FilesPage[];
+  }>({ root: folderParsed, pages: [] });
+  const morePages = extraPages.root === folderParsed ? extraPages.pages : [];
+
+  const pages = firstPage ? [firstPage, ...morePages] : [];
+  const files = firstPage ? pages.flatMap((p) => p.files) : undefined;
+  const folders = firstPage ? pages.flatMap((p) => p.folders) : undefined;
+
+  // pagination
+  const lastPage = pages.at(-1);
+  const startAfter = lastPage ? getPageCursor(lastPage) : '';
+  const isComplete = !startAfter || !!lastPage?.isComplete;
+
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  async function loadMore() {
+    if (isLoadingMore || !startAfter) return;
+    const root = folderParsed;
+    setIsLoadingMore(true);
+    const { data, errors } = await graphAuth(GET_CMS_FILES, {
+      root,
+      startAfter,
+    });
+    setIsLoadingMore(false);
+    const page = data?.cmsFiles;
+    if (errors || !page) {
+      console.log(errors?.[0].code ?? errors);
+      notifications.show({ color: 'red', message: 'An error occurred.' });
+      return;
+    }
+    setExtraPages((prev) => ({
+      root,
+      pages: prev.root === root ? [...prev.pages, page] : [page],
+    }));
+  }
 
   function revalidate() {
+    setExtraPages({ root: folderParsed, pages: [] });
     queryClient.invalidateQueries({
       queryKey: QUERY,
     });
   }
 
   // selected files
-  const selectFns = useSelectedFiles(files);
+  const selectFns = useSelectedFiles(files, folders);
 
   const fileManagerProps: FileManagerProps = {
     folder,
     setFolder,
     files,
+    folders,
     folderParsed,
     select: selectFns,
     revalidate,
@@ -93,6 +137,10 @@ export default function FileManager({ folder }: { folder: string }) {
           <FilesList
             {...fileManagerProps}
             newLoad={query.isFetching || isUnfetched}
+            hasError={query.isError}
+            isComplete={isComplete}
+            isLoadingMore={isLoadingMore}
+            onLoadMore={loadMore}
           />
         </div>
       </SkeletonProvider>
@@ -100,11 +148,19 @@ export default function FileManager({ folder }: { folder: string }) {
   );
 }
 
+/** the last key in a page, to be used as the next page's startAfter */
+function getPageCursor(page: FilesPage) {
+  const lastFile = page.files.at(-1)?.path ?? '';
+  const lastFolder = page.folders.at(-1) ?? '';
+  return lastFile > lastFolder ? lastFile : lastFolder;
+}
+
 export type FileManagerProps = {
   folder: string;
   folderParsed: string;
   setFolder: (s: string) => void;
   files: FilesType | undefined;
+  folders: FoldersType | undefined;
   select: SelectedFns;
   revalidate: () => void;
 };

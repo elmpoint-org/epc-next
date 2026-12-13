@@ -23,7 +23,6 @@ export default function SelectionActions({
   revalidate,
   totalFiles,
   folderParsed,
-  files,
 }: {
   totalFiles?: number;
 } & FileManagerProps) {
@@ -146,9 +145,6 @@ export default function SelectionActions({
                 {...modalProps}
                 show={modal === 'RENAME'}
                 path={select.getSelected()[0]}
-                folderContents={
-                  files?.map(({ path }) => path.replace(folderParsed, '')) ?? []
-                }
               />
               <MoveCopyModal
                 {...modalProps}

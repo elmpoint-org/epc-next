@@ -41,6 +41,7 @@ export default function UploadFile({
         mutation CmsFileUpload($fileName: String!, $root: String!) {
           cmsFileUpload(fileName: $fileName, root: $root) {
             url
+            contentType
           }
         }
       `),
@@ -56,12 +57,12 @@ export default function UploadFile({
       return;
     }
 
-    const { url } = data.cmsFileUpload;
+    const { url, contentType } = data.cmsFileUpload;
     // eslint-disable-next-line react-hooks/immutability
-    runUpload(url);
+    runUpload(url, contentType);
   });
 
-  async function runUpload(url: string) {
+  async function runUpload(url: string, contentType: string) {
     const xhr = new XMLHttpRequest();
     const success = await new Promise<boolean>((resolve) => {
       xhr.upload.addEventListener('progress', (e) => {
@@ -74,6 +75,8 @@ export default function UploadFile({
       );
 
       xhr.open('PUT', url, true);
+      // the content type is signed into the url, so it must match exactly
+      xhr.setRequestHeader('Content-Type', contentType);
       xhr.send(file);
     });
     setStatus(success ? 'SUCCESS' : 'FAILED');

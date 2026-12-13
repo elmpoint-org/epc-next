@@ -17,7 +17,7 @@ type Query {
   """
   **SCOPE: userId**
 
-  list all files in a folder, specified by 'root'. use startAfter to continue a previous request.
+  list the contents of a folder, specified by 'root'. returns the folder's files and its immediate subfolders. set recursive to include every nested file instead, in which case folders is empty. use startAfter to continue a previous request.
   """
   cmsFiles(
     root: String
@@ -52,16 +52,20 @@ type Mutation {
   """
   **SCOPE: ADMIN | EDIT**
 
-  move or copy any number of files. returns the number of successful operations. set `copy=true` to make a new copy. use this for renaming as well.
+  move or copy any number of files. returns one result per change. set `copy=true` to make a new copy. use this for renaming as well. an existing file at a change's `newPath` is only replaced when `overwrite` is true; otherwise the change fails with the `FILE_EXISTS` error code.
   """
-  cmsFileMove(changes: [CMSFileMoveChanges!]!, copy: Boolean): Int
+  cmsFileMove(
+    changes: [CMSFileMoveChanges!]!
+    copy: Boolean
+    overwrite: Boolean
+  ): [CMSFileOperationResult!]!
 
   """
   **SCOPE: ADMIN | EDIT**
 
-  delete any number of files.
+  delete any number of files or folders. paths ending in `/` delete a folder and all of its contents. returns one result per path.
   """
-  cmsFileDelete(paths: [String!]!): Boolean
+  cmsFileDelete(paths: [String!]!): [CMSFileOperationResult!]!
 }
 
 input CMSFileMoveChanges {
@@ -72,11 +76,25 @@ input CMSFileMoveChanges {
 type CMSFileUploadOutput {
   "the new file's S3 URI, which should be used to confirm the upload once complete."
   uri: String!
-  "the upload url. send a PUT request to this url with the file to upload."
+  "the upload url. send a PUT request to this url with the file to upload, using `contentType` as the request's Content-Type header."
   url: String!
+  "the content type that will be stored with the file. derived from the file name's extension."
+  contentType: String!
 }
 
 type CMSFileListOutput {
   files: [CMSFile!]!
+  "immediate subfolders of the requested folder, each ending in `/`. always empty when recursive."
+  folders: [String!]!
   isComplete: Boolean!
+}
+
+"the outcome of a single file operation."
+type CMSFileOperationResult {
+  "the path the operation was requested for. for moves, this is the change's source path."
+  path: String!
+  "whether the operation succeeded."
+  ok: Boolean!
+  "error code when the operation failed, otherwise null."
+  error: String
 }

@@ -35,18 +35,20 @@ export type FilePath = { bucket: Buckets; path: string };
 type GetUploadUrlProps = {
   bucket: Buckets;
   path: string;
-  // type:
+  contentType?: string;
   expiresSec?: number;
 };
 export async function getUploadUrl({
   bucket,
   path,
+  contentType,
   expiresSec,
 }: GetUploadUrlProps) {
   const params: PutObjectCommandInput = {
     StorageClass: 'INTELLIGENT_TIERING',
     Bucket: bucket,
     Key: path,
+    ContentType: contentType,
   };
   const url = await presign(s3, new PutObjectCommand(params), {
     expiresIn: expiresSec ?? UPLOAD_PRESIGN_EXPIRE,
@@ -226,24 +228,24 @@ export async function deleteFolder(fp: FilePath) {
 export async function listFiles(
   bucket: Buckets,
   folder?: string,
-  paged?: {
+  options?: {
     /** max number of items to return */
     max?: number;
     /** the last key returned in the last request */
     start?: string;
+    /** list every nested key instead of only the folder's direct children */
+    flat?: boolean;
   }
 ) {
-  const objects = await s3
-    .send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: folder,
-        MaxKeys: paged?.max,
-        StartAfter: paged?.start,
-      })
-    )
-    .catch(() => null); // TODO get error
-  if (!objects) return null;
+  const objects = await s3.send(
+    new ListObjectsV2Command({
+      Bucket: bucket,
+      Prefix: folder,
+      Delimiter: options?.flat ? undefined : '/',
+      MaxKeys: options?.max,
+      StartAfter: options?.start,
+    })
+  );
 
   const list =
     objects.Contents?.map((it) => ({
@@ -252,7 +254,12 @@ export async function listFiles(
       size: it.Size,
     })) ?? null;
 
-  return { data: list, isComplete: !objects.IsTruncated };
+  const prefixes = objects.CommonPrefixes?.map((it) => it.Prefix);
+  const folders = options?.flat
+    ? null
+    : (prefixes?.filter((it): it is string => !!it) ?? null);
+
+  return { data: list, folders, isComplete: !objects.IsTruncated };
 }
 
 /**

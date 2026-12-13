@@ -1,5 +1,8 @@
+import { notifications } from '@mantine/notifications';
+
 import { confirmModal } from '@/app/_components/_base/modals';
 import { graphAuth, graphql } from '@/query/graphql';
+import { notifyFileErrors } from './errors';
 
 export async function confirmAndDelete(folder: string, files: string[]) {
   const yes = await confirmModal({
@@ -18,15 +21,22 @@ export async function confirmAndDelete(folder: string, files: string[]) {
   const { data, errors } = await graphAuth(
     graphql(`
       mutation CmsFileDelete($paths: [String!]!) {
-        cmsFileDelete(paths: $paths)
+        cmsFileDelete(paths: $paths) {
+          path
+          ok
+          error
+        }
       }
     `),
     { paths: files },
   );
-  if (errors || !data?.cmsFileDelete) {
+  const results = data?.cmsFileDelete;
+  if (errors || !results) {
     console.log(errors?.[0].code ?? errors);
+    notifications.show({ color: 'red', message: 'An error occurred.' });
     return false;
   }
 
-  return true;
+  notifyFileErrors(results, 'deleted');
+  return results.some((it) => it.ok);
 }

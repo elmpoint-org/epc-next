@@ -37,7 +37,7 @@ export async function getStaysMostRecent(after: number) {
 }
 
 export async function getCacheTimestamp() {
-  const files = await s3.listFiles(BUCKET, PATH);
+  const files = await s3.listFiles(BUCKET, PATH).catch(() => null);
   if (!files?.data?.length) return null;
 
   const recent = files.data
