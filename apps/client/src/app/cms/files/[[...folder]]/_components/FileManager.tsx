@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { notifications } from '@mantine/notifications';
 
@@ -34,24 +34,10 @@ type FilesPage = NonNullable<ResultOf<typeof GET_CMS_FILES>['cmsFiles']>;
 type FilesType = FilesPage['files'];
 type FoldersType = FilesPage['folders'];
 
-const DEBOUNCE_MS = 200;
-const INVALID_PATH = '////';
-
 export default function FileManager({ folder }: { folder: string }) {
   const router = useRouter();
 
-  // parse folder name (debounced)
-  const [folderParsed, setFolderParsed] = useState(INVALID_PATH);
-  const isUnfetched = folderParsed === INVALID_PATH;
-  useEffect(() => {
-    const tm = setTimeout(() => {
-      let f = folder.trim();
-      f = f.length && f.at(-1) !== '/' ? f + '/' : f;
-      if (f.at(0) === '/') f = f.slice(1);
-      setFolderParsed(f);
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(tm);
-  }, [folder]);
+  const folderParsed = useMemo(() => parseFolder(folder), [folder]);
   // set new folder value
   function setFolder(p: string) {
     router.push('/cms/files/' + encodePath(p));
@@ -111,7 +97,7 @@ export default function FileManager({ folder }: { folder: string }) {
 
   function revalidate() {
     setExtraPages({ root: folderParsed, pages: [] });
-    queryClient.invalidateQueries({
+    return queryClient.invalidateQueries({
       queryKey: QUERY,
     });
   }
@@ -128,7 +114,7 @@ export default function FileManager({ folder }: { folder: string }) {
     select: selectFns,
     revalidate,
     listState: {
-      newLoad: query.isFetching || isUnfetched,
+      isFetching: query.isFetching,
       hasError: query.isError,
       isComplete,
       isLoadingMore,
@@ -138,7 +124,7 @@ export default function FileManager({ folder }: { folder: string }) {
 
   return (
     <>
-      <SkeletonProvider ready={!query.isPlaceholderData}>
+      <SkeletonProvider ready={!query.isPending}>
         <div className="space-y-4 sm:p-4">
           {/* breadcrumbs bar */}
           <FilesPathBar {...fileManagerProps} />
@@ -149,6 +135,13 @@ export default function FileManager({ folder }: { folder: string }) {
       </SkeletonProvider>
     </>
   );
+}
+
+function parseFolder(folder: string) {
+  let f = folder.trim();
+  f = f.length && f.at(-1) !== '/' ? f + '/' : f;
+  if (f.at(0) === '/') f = f.slice(1);
+  return f;
 }
 
 /** the last key in a page, to be used as the next page's startAfter */
@@ -178,7 +171,7 @@ export type FileManagerProps = {
   select: SelectedFns;
   revalidate: () => void;
   listState: {
-    newLoad: boolean;
+    isFetching: boolean;
     hasError: boolean;
     isComplete: boolean;
     isLoadingMore: boolean;

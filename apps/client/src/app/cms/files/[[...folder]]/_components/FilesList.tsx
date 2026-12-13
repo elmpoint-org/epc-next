@@ -1,5 +1,4 @@
 import { Button } from '@mantine/core';
-import { IconLoader2 } from '@tabler/icons-react';
 
 import { useSkeleton } from '@/app/_ctx/skeleton/context';
 
@@ -14,8 +13,7 @@ import SelectionActions from './SelectionActions';
 
 export default function FilesList(props: FileManagerProps) {
   const { files, folders, listState } = props;
-  const { newLoad, hasError, isComplete, isLoadingMore, onLoadMore } =
-    listState;
+  const { hasError, isComplete, isLoadingMore, onLoadMore } = listState;
   const isSkeleton = useSkeleton();
   const isEmpty = !files?.length && !folders?.length;
 
@@ -52,15 +50,6 @@ export default function FilesList(props: FileManagerProps) {
                 </div>
               ))}
 
-          {/* new folder loader */}
-          {!isSkeleton && isEmpty && newLoad && (
-            <div className="my-4 flex flex-row justify-center">
-              <div className="animate-spin text-dgreen">
-                <IconLoader2 className="size-8" />
-              </div>
-            </div>
-          )}
-
           {/* load error */}
           {!isSkeleton && hasError && (
             <div className="px-4 py-2 text-sm italic text-red-800">
@@ -69,7 +58,7 @@ export default function FilesList(props: FileManagerProps) {
           )}
 
           {/* no files message */}
-          {!isSkeleton && !newLoad && !hasError && isEmpty && (
+          {!isSkeleton && !hasError && isEmpty && (
             <div className="px-4 py-2 text-sm italic text-slate-600">
               no files
             </div>
