@@ -58,7 +58,7 @@ export class SimpleDynamo {
    *
    * [see the list of valid operands](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-KeyConditionExpression)
    *
-   * @param {*} options { index, query, limit?{number} }
+   * @param {*} options { index, query, limit?{number}, exclusiveStartKey?{KeyType} }
    * @example
    *
    * query({
@@ -73,26 +73,7 @@ export class SimpleDynamo {
    * });
    *
    */
-  async query<Op extends QueryOp | null>(opts: {
-    /** global index name */
-    index?: string;
-    /** query object */
-    query: {
-      /** primary key, value */
-      primaryKey: [keyName: string, keyValue: unknown];
-      /** sort key, operand, value(s). set to `NO_SORT_KEY` if you don't need one. */
-      sortKey: [
-        keyName: string,
-        op: Op,
-        ...vals: Op extends null
-          ? []
-          : Op extends 'BETWEEN'
-          ? [startVal: unknown, endVal: unknown]
-          : [val: unknown]
-      ];
-    };
-    limit?: number;
-  }) {
+  async query<Op extends QueryOp | null>(opts: QueryOpts<Op>) {
     const {
       index,
       query: {
@@ -100,6 +81,7 @@ export class SimpleDynamo {
         sortKey: [sortKey, operand, ...sortVals],
       },
       limit,
+      exclusiveStartKey,
     } = opts;
 
     // run query
@@ -115,7 +97,36 @@ export class SimpleDynamo {
     };
     if (index) params.IndexName = index;
     if (limit) params.Limit = limit;
-    return (await db.send(new QueryCommand(params))).Items ?? [];
+    if (exclusiveStartKey) params.ExclusiveStartKey = exclusiveStartKey;
+
+    const { Items, LastEvaluatedKey } = await db.send(new QueryCommand(params));
+    return { items: Items ?? [], lastEvaluatedKey: LastEvaluatedKey };
+  }
+
+  /**
+   * run a query and drain every page of results.
+   *
+   * dynamodb reads at most 1MB per query call, so pages are followed until
+   * `lastEvaluatedKey` is absent. `max` fails loudly rather than ever truncating.
+   */
+  async queryAll(opts: QueryAllOpts) {
+    const { max, ...queryOpts } = opts;
+    const items: KeyValueType[] = [];
+    let exclusiveStartKey: KeyType | undefined;
+
+    do {
+      const page = await this.query({ ...queryOpts, exclusiveStartKey });
+      items.push(...page.items);
+      if (typeof max === 'number' && items.length > max)
+        throw new Error(
+          `DB query exceeded max results: ${this.TableName}/${String(
+            queryOpts.query.primaryKey[1]
+          )}`
+        );
+      exclusiveStartKey = page.lastEvaluatedKey;
+    } while (exclusiveStartKey);
+
+    return items;
   }
 
   /** update a particular item. pass a key and add or remove commands */
@@ -227,6 +238,32 @@ export type KeyType = Record<string, unknown>;
 export type KeyValueType = KeyType;
 
 export type QueryOp = '=' | '<' | '<=' | '>' | '>=' | 'BETWEEN';
+
+export type QueryOpts<Op extends QueryOp | null> = {
+  /** global index name */
+  index?: string;
+  /** query object */
+  query: {
+    /** primary key, value */
+    primaryKey: [keyName: string, keyValue: unknown];
+    /** sort key, operand, value(s). set to `NO_SORT_KEY` if you don't need one. */
+    sortKey: [
+      keyName: string,
+      op: Op,
+      ...vals: Op extends null
+        ? []
+        : Op extends 'BETWEEN'
+        ? [startVal: unknown, endVal: unknown]
+        : [val: unknown]
+    ];
+  };
+  limit?: number;
+  exclusiveStartKey?: KeyType;
+};
+
+export type QueryAllOpts = Omit<QueryOpts<QueryOp | null>, 'limit'> & {
+  max?: number;
+};
 
 export type QuerySK = Parameters<SimpleDynamo['query']>[0]['query']['sortKey'];
 export type QuerySKBetween = Extract<QuerySK, { length: 4 }>;

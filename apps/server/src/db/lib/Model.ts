@@ -6,6 +6,7 @@ import {
   QuerySKBetween,
   SimpleDynamo,
   QuerySK,
+  QueryAllOpts,
   KeyValueType,
   NO_SORT_KEY,
 } from './db';
@@ -103,10 +104,11 @@ abstract class Model<Type extends KeyValueType> {
 
   /**
    * get all items stored in table
+   * @param opts.max fail instead of returning more than this many items
    * @returns all table items
    */
-  async getAll() {
-    return this.DBgetAll();
+  async getAll(opts?: { max?: number }) {
+    return this.DBgetAll(opts);
   }
 
   /**
@@ -170,14 +172,21 @@ abstract class Model<Type extends KeyValueType> {
     // optional limit
     const limit = opts[op === 'BETWEEN' ? 2 : 1] as number | undefined;
 
-    return (await this.db.query({
+    const queryOpts: QueryAllOpts = {
       index: `type-${sortKey}`,
       query: {
         primaryKey: ['type', this.type],
         sortKey: [sortKey, op, ...sortKeyVals] as QuerySK,
       },
-      limit,
-    })) as DBType<Type>[];
+    };
+
+    // an explicit limit asks for a single bounded page
+    if (typeof limit === 'number') {
+      const page = await this.db.query({ ...queryOpts, limit });
+      return page.items as DBType<Type>[];
+    }
+
+    return (await this.db.queryAll(queryOpts)) as DBType<Type>[];
   }
 
   // internal: DB CRUD functions
@@ -215,16 +224,17 @@ abstract class Model<Type extends KeyValueType> {
 
     return ids.map((id) => items?.find((it) => it.id === id));
   }
-  private async DBgetAll() {
-    return (await this.db.query({
+  private async DBgetAll(opts?: { max?: number }) {
+    return (await this.db.queryAll({
       query: {
         primaryKey: ['type', this.type],
         sortKey: NO_SORT_KEY,
       },
+      max: opts?.max,
     })) as DBType<Type>[];
   }
   private async DBfind(key: string, value: unknown) {
-    return (await this.db.query({
+    return (await this.db.queryAll({
       index: `type-${key}`,
       query: {
         primaryKey: ['type', this.type],
