@@ -7,12 +7,12 @@ type FileOperationResult = { path: string; ok: boolean; error: string | null };
 const fileError = prettyError(
   {
     __DEFAULT: 'An error occurred.',
-    SAME_PATH: 'That file is already at that path.',
+    SAME_PATH: 'Destination must be different than the file’s current path.',
   },
   (s) => `Error: ${s}`,
 );
 
-/** notifies how many operations failed, naming the error when they all failed the same way */
+/** notif on file op errors -- how many operations failed + error name if they're all the same */
 export function notifyFileErrors(results: FileOperationResult[], verb: string) {
   const failures = results.filter((it) => !it.ok);
   if (!failures.length) return;

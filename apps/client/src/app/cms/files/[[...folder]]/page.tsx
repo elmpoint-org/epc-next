@@ -13,8 +13,7 @@ export default async function FilesPage(props: PageArrayOptParams) {
     folder: folder_in
   } = params;
 
-  // page params arrive percent-encoded (route handler params arrive decoded). decode per segment,
-  // falling back to the raw segment so a malformed escape can't throw
+  // page params arrive URL-encoded. attempt decode per segment
   const folder =
     '/' +
     (folder_in

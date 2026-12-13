@@ -1,4 +1,3 @@
-// the full mime database, so office documents and less common formats get a real content type
 import mime from 'mime';
 
 import { DEFAULT_MAX_FILES_LIST_LIMIT } from '##/CONSTANTS.js';
@@ -70,7 +69,7 @@ export const getCmsFiles = h<M.QueryResolvers['cmsFiles']>(
         throw err('S3_ERROR', undefined, e);
       });
 
-    // folder marker objects are not files
+    // files list also includes folder markers - remove them
     const files = (resp.data ?? []).filter((it) => !it.path.endsWith('/'));
 
     return {
@@ -97,15 +96,12 @@ export const cmsFileUpload = h<M.MutationResolvers['cmsFileUpload']>(
     // generate filepath
     const name = fileName.trim().match(/([^\/]*\.[^\.]+)$/)?.[1];
     if (!name?.length) throw err('BAD_FILENAME');
+    const contentType = mime.getType(name) ?? DEFAULT_CONTENT_TYPE;
     const path = root + name;
     validateFilePath(path);
 
-    const fp = { bucket: BUCKET, path };
-
-    // sign the content type so the stored object does not depend on the browser's request headers
-    const contentType = mime.getType(name) ?? DEFAULT_CONTENT_TYPE;
-
     // presign upload url
+    const fp = { bucket: BUCKET, path };
     const { data, error } = await s3.getUploadUrl({ ...fp, contentType });
     if (error || !data) throw err('PRESIGN_FAILED');
 
@@ -144,11 +140,14 @@ export const cmsFileMove = h<M.MutationResolvers['cmsFileMove']>(
     return Promise.all(
       changes.map(async ({ path, newPath }) => {
         try {
+          // base input validation
           validateFilePath(path);
           validateFilePath(newPath);
 
+          // cant move to same location
           if (path === newPath) return { path, ok: false, error: 'SAME_PATH' };
 
+          // need confirmation to overwrite
           if (overwrite !== true) {
             const exists = await s3.doesFileExist({
               bucket: BUCKET,
@@ -157,13 +156,13 @@ export const cmsFileMove = h<M.MutationResolvers['cmsFileMove']>(
             if (exists) return { path, ok: false, error: 'FILE_EXISTS' };
           }
 
+          // run move op
           await s3.moveFile({
             bucket: BUCKET,
             path,
             newPath,
             deleteOld: copy !== undefined ? !copy : true,
           });
-
           return { path, ok: true, error: null };
         } catch (e) {
           return failure(path, e);
@@ -182,10 +181,13 @@ export const cmsFileDelete = h<M.MutationResolvers['cmsFileDelete']>(
 
         try {
           if (path.endsWith('/')) {
+            // folder delete
             validateFolderPath(path);
             const { errors } = await s3.deleteFolder({ bucket: BUCKET, path });
-            if (errors.length) throw err('FAILED_ITEMS', JSON.stringify(errors));
+            if (errors.length)
+              throw err('FAILED_ITEMS', JSON.stringify(errors));
           } else {
+            // file delete
             validateFilePath(path);
             await s3.deleteFile({ bucket: BUCKET, path });
           }

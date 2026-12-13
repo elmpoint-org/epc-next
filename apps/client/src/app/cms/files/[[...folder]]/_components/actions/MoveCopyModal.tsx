@@ -41,7 +41,7 @@ export default function MoveCopyModal(
   const textboxRef = useRef<HTMLInputElement | null>(null);
 
   // failed changes waiting on an overwrite confirmation
-  const [pending, setPending] = useState<{
+  const [confirmNeeded, setConfirmNeeded] = useState<{
     changes: MoveChange[];
     copy: boolean;
   } | null>(null);
@@ -50,7 +50,7 @@ export default function MoveCopyModal(
   useEffect(() => {
     if (!show) return;
     setText('/' + currentFolder);
-    setPending(null);
+    setConfirmNeeded(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show]);
 
@@ -67,17 +67,17 @@ export default function MoveCopyModal(
   function handleSubmit(shouldCopy: boolean) {
     loading(async () => {
       const changes =
-        pending?.changes ??
+        confirmNeeded?.changes ??
         filenames.map<MoveChange>((name, i) => ({
           path: selected[i],
           newPath: parsed + name,
         }));
-      const copy = pending?.copy ?? shouldCopy;
+      const copy = confirmNeeded?.copy ?? shouldCopy;
 
       const { data, errors } = await graphAuth(MOVE_FILES, {
         changes,
         copy,
-        overwrite: !!pending,
+        overwrite: !!confirmNeeded,
         root: parsed,
       });
       if (errors || !data?.cmsFileMove) {
@@ -97,7 +97,7 @@ export default function MoveCopyModal(
 
       // existing files are only replaced once the user confirms
       if (conflicts.length) {
-        setPending({ changes: conflicts, copy });
+        setConfirmNeeded({ changes: conflicts, copy });
         return;
       }
 
@@ -129,12 +129,12 @@ export default function MoveCopyModal(
               value={text}
               onChange={({ currentTarget: { value: v } }) => setText(v)}
               rightSection={<CloseButton onClick={() => setText('')} />}
-              disabled={!!pending}
+              disabled={!!confirmNeeded}
             />
             <FocusOnRender el={textboxRef} />
 
             {/* overwrite warning */}
-            {pending && <OverwriteWarning />}
+            {confirmNeeded && <OverwriteWarning />}
 
             {/* footer */}
             <ModalFrameFooter>

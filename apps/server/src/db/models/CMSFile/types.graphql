@@ -17,7 +17,9 @@ type Query {
   """
   **SCOPE: userId**
 
-  list the contents of a folder, specified by 'root'. returns the folder's files and its immediate subfolders. set recursive to include every nested file instead, in which case folders is empty. use startAfter to continue a previous request.
+  list the contents of a folder, specified by 'root'. returns the folder's files and its immediate subfolders.
+  set recursive to include every nested file instead.
+  use startAfter to continue a previous request.
   """
   cmsFiles(
     root: String
@@ -52,18 +54,20 @@ type Mutation {
   """
   **SCOPE: ADMIN | EDIT**
 
-  move or copy any number of files. returns one result per change. set `copy=true` to make a new copy. use this for renaming as well. an existing file at a change's `newPath` is only replaced when `overwrite` is true; otherwise the change fails with the `FILE_EXISTS` error code.
+  move or copy any number of files. returns one result per change.
+  set `copy=true` to make a new copy. use for renaming as well.
   """
   cmsFileMove(
     changes: [CMSFileMoveChanges!]!
     copy: Boolean
+    "if false, result will fail when the destination file already exists"
     overwrite: Boolean
   ): [CMSFileOperationResult!]!
 
   """
   **SCOPE: ADMIN | EDIT**
 
-  delete any number of files or folders. paths ending in `/` delete a folder and all of its contents. returns one result per path.
+  delete any number of files or folders. returns one result per path.
   """
   cmsFileDelete(paths: [String!]!): [CMSFileOperationResult!]!
 }
@@ -84,14 +88,15 @@ type CMSFileUploadOutput {
 
 type CMSFileListOutput {
   files: [CMSFile!]!
-  "immediate subfolders of the requested folder, each ending in `/`. always empty when recursive."
+  "immediate subfolders of the requested folder, each ending in `/`. always empty when recursive=true"
   folders: [String!]!
+
   isComplete: Boolean!
 }
 
 "the outcome of a single file operation."
 type CMSFileOperationResult {
-  "the path the operation was requested for. for moves, this is the change's source path."
+  "the path the operation was requested for. for moves, this is the source path."
   path: String!
   "whether the operation succeeded."
   ok: Boolean!

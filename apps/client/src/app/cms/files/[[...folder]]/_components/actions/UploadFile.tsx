@@ -75,7 +75,7 @@ export default function UploadFile({
       );
 
       xhr.open('PUT', url, true);
-      // the content type is signed into the url, so it must match exactly
+      // content type must match exactly
       xhr.setRequestHeader('Content-Type', contentType);
       xhr.send(file);
     });
