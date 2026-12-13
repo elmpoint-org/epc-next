@@ -11,3 +11,15 @@ const CMSPageModule = createModule({
   resolvers,
 });
 export default CMSPageModule;
+
+// -----------------------------
+
+// ts assert: `CMSPageSummary` must extend `CMSPage`
+import type { CmsPageModule as M } from './__types/module-types';
+type SummaryFields = Exclude<keyof M.CMSPageSummary, '__typename'>;
+type IsSubsetOfCMSPage =
+  Omit<M.CMSPageSummary, '__typename'> extends Pick<M.CMSPage, SummaryFields>
+    ? true
+    : never;
+const _assertCMSPageSummarySubset: IsSubsetOfCMSPage = true;
+_assertCMSPageSummarySubset;

@@ -1,3 +1,20 @@
+/* AWS db.js v2.0.1 by mbf. */
+
+// ExpressionAttributes default config
+const DEFAULT_OPTIONS = {
+  /** override this to change AttributeName prefix **(MUST START WITH `#`)** */
+  namePrefix: '#n',
+  /** override this to change AttributeValue prefix **(MUST START WITH `:`)** */
+  valuePrefix: ':v',
+  /** whether to reuse already-stored variables if they come up again. */
+  reuseVars: true,
+  /** override this to change how Attribute refs are created */
+  makeRef(i: number, prefix: string) {
+    return `${prefix}${i.toString(16)}`;
+  },
+};
+export type ExpressionAttributesOptions = Partial<typeof DEFAULT_OPTIONS>;
+
 /**
  * @description Stores values passed into a DynamoDB expression,
  * protecting against command injection. \
@@ -6,7 +23,7 @@
  *
  * @usage
  *
- * Instantiate a new instance before creating a new Command.
+ * Instantiate an instance by calling `ExpressionAttributes()` before creating a new Command.
  *
  * When creating your expression, wrap each name or value passed in
  * with the N() and V() functions.
@@ -24,7 +41,7 @@
  * };
  *
  * // building query...
- * const { N, V, expressionAttributes } = new ExpressionAttributes();
+ * const { N, V, expressionAttributes } = ExpressionAttributes();
  * const params: QueryCommandInput = {
  *   TableName: 'my-table',
  *   KeyConditionExpression:
@@ -51,62 +68,71 @@
  * };
  *
  */
-export class ExpressionAttributes {
-  constructor() {
-    this.N = this.N.bind(this);
-    this.V = this.V.bind(this);
-    this.expressionAttributes = this.expressionAttributes.bind(this);
-  }
+export function ExpressionAttributes(
+  options_: ExpressionAttributesOptions = {},
+) {
+  // CONFIGURE OPTIONS
 
-  /** encode an ExpressionAttributeName */
-  N(n: string) {
-    return this.storeAttribute(this.name_map, this.NAME_PREFIX, n);
-  }
-  /** encode an ExpressionAttributeValue */
-  V(v: unknown) {
-    return this.storeAttribute(this.val_map, this.VALUE_PREFIX, v);
-  }
+  const opts = {
+    ...DEFAULT_OPTIONS,
+    ...Object.fromEntries(
+      Object.entries(options_).filter(([, v]) => typeof v !== 'undefined'),
+    ),
+  };
 
-  /** get attribute objects. include with spread operator. */
-  expressionAttributes() {
-    return {
-      ExpressionAttributeNames: Object.fromEntries(this.name_map),
-      ExpressionAttributeValues: Object.fromEntries(this.val_map),
-    } as const;
-  }
+  // STORAGE
 
-  // ------------------------------------
+  // items mapped backwards for efficient deduping
+  const store = {
+    // { name : ref }
+    names: new Map<string, string>(),
+    // { value : ref }
+    vals: new Map<unknown, string>(),
+  };
 
-  private name_map: Map<string, string> = new Map();
-  private val_map: Map<string, unknown> = new Map();
-
-  private storeAttribute(
-    map: Map<unknown, unknown>,
-    prefix: string,
-    value: unknown
-  ) {
+  function storeAttribute<T>(map: Map<T, string>, prefix: string, value: T) {
     // if value already exists, reuse it!
-    if (this.REUSE_VARS)
-      for (const [ref, val] of map.entries()) if (val === value) return ref;
+    if (opts.reuseVars && map.has(value)) return map.get(value);
 
     // otherwise create a new one
-    const ref = this.makeRef(map.size, prefix);
-    map.set(ref, value);
+    const ref = opts.makeRef(map.size, prefix);
+    map.set(value, ref);
     return ref;
   }
 
-  // ------------------------------------
-  // OVERRIDEABLE OPTIONS
+  // EXPORTS
 
-  /** override this to change how Attribute refs are created */
-  protected makeRef(i: number, prefix: string) {
-    return `${prefix}${i.toString(16)}`;
-  }
+  return {
+    /** encode an ExpressionAttributeName */
+    N(n: string) {
+      return storeAttribute(store.names, opts.namePrefix, n);
+    },
+    /** encode an ExpressionAttributeValue */
+    V(v: unknown) {
+      return storeAttribute(store.vals, opts.valuePrefix, v);
+    },
 
-  /** override this to change AttributeName prefix **(MUST START WITH `#`)** */
-  protected NAME_PREFIX = '#n';
-  /** override this to change AttributeValue prefix **(MUST START WITH `:`)** */
-  protected VALUE_PREFIX = ':v';
-  /** where possible, whether to reuse already-stored variables if they come up again. */
-  protected REUSE_VARS = true;
+    /**
+     * get attribute objects. include with spread operator.
+     *
+     * the attributes are lazy getters, so the maps reflect the store at read
+     * time. maps are omitted when empty.
+     */
+    expressionAttributes() {
+      return {
+        get ExpressionAttributeNames() {
+          if (!store.names.size) return undefined;
+          return Object.fromEntries(
+            store.names.entries().map(([v, k]) => [k, v]),
+          );
+        },
+        get ExpressionAttributeValues() {
+          if (!store.vals.size) return undefined;
+          return Object.fromEntries(
+            store.vals.entries().map(([v, k]) => [k, v]),
+          );
+        },
+      };
+    },
+  };
 }

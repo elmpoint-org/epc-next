@@ -19,6 +19,27 @@ type CMSPage {
   timestamp: TS!
 }
 
+"CMSPage without its content"
+type CMSPageSummary {
+  # these fields must be a subset of CMSPage's fields (module.ts enforces this)
+
+  id: ID!
+  slug: String
+  title: String!
+  secure: Boolean!
+  publish: Boolean!
+  contributors: [UserPublicFacing]!
+
+  timestamp: TS!
+}
+
+"a single page of `CMSPage` items."
+type CMSPagePaginated {
+  items: [CMSPage!]!
+  "pass back as `after` to fetch the next page; absent at the end of the list."
+  nextCursor: String
+}
+
 type Query {
   """
   **SCOPE: ADMIN | EDIT**
@@ -26,6 +47,20 @@ type Query {
   get all pages.
   """
   cmsPages: [CMSPage]!
+
+  """
+  **SCOPE: ADMIN | EDIT**
+
+  get all pages without their content.
+  """
+  cmsPagesSummary: [CMSPageSummary]!
+
+  """
+  **SCOPE: ADMIN | EDIT**
+
+  get a single page of pages, including their content.
+  """
+  cmsPagesPaginated(limit: Int!, after: String): CMSPagePaginated!
 
   """
   **SCOPE: userId**

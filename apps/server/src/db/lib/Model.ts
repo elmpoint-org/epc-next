@@ -1,4 +1,4 @@
-/* Model.ts - AWS db.js v1.5.0 by mbf. updated 2024.07.06. */
+/* AWS db.js v2.0.1 by mbf. */
 
 import {
   QueryOp,
@@ -6,7 +6,9 @@ import {
   QuerySKBetween,
   SimpleDynamo,
   QuerySK,
+  QueryAllOpts,
   KeyValueType,
+  KeyType,
   NO_SORT_KEY,
 } from './db';
 import { randomUUID as uuid } from 'node:crypto';
@@ -103,10 +105,50 @@ abstract class Model<Type extends KeyValueType> {
 
   /**
    * get all items stored in table
+   * @param opts.fields only these attributes, instead of the entire item
+   * @param opts.max fail instead of returning more than this many items
    * @returns all table items
    */
-  async getAll() {
-    return this.DBgetAll();
+  getAll<Fields extends readonly (keyof DBType<Type>)[]>(
+    opts: { fields: Fields; max?: number }
+  ): Promise<Pick<DBType<Type>, Fields[number]>[]>;
+  /**
+   * get all items stored in table
+   * @param opts.max fail instead of returning more than this many items
+   * @returns all table items
+   */
+  getAll(opts?: { max?: number }): Promise<DBType<Type>[]>;
+  async getAll(opts?: {
+    max?: number;
+    fields?: readonly (keyof DBType<Type>)[];
+  }) {
+    return this.DBgetAll(opts);
+  }
+
+  /**
+   * get a single page of items.
+   * @param opts.limit number of items to return
+   * @param opts.after cursor returned as `nextCursor` by a previous call
+   * @returns the items, and the cursor for the next page if there is one
+   */
+  async getAllPaginated(opts: { limit: number; after?: string }) {
+    const { limit, after } = opts;
+
+    const page = await this.db.query({
+      query: {
+        primaryKey: ['type', this.type],
+        sortKey: NO_SORT_KEY,
+      },
+      limit,
+      exclusiveStartKey: after ? this.decodeCursor(after) : undefined,
+    });
+
+    return {
+      items: page.items as DBType<Type>[],
+      nextCursor: page.lastEvaluatedKey
+        ? this.encodeCursor(page.lastEvaluatedKey)
+        : undefined,
+    };
   }
 
   /**
@@ -170,14 +212,21 @@ abstract class Model<Type extends KeyValueType> {
     // optional limit
     const limit = opts[op === 'BETWEEN' ? 2 : 1] as number | undefined;
 
-    return (await this.db.query({
+    const queryOpts: QueryAllOpts = {
       index: `type-${sortKey}`,
       query: {
         primaryKey: ['type', this.type],
         sortKey: [sortKey, op, ...sortKeyVals] as QuerySK,
       },
-      limit,
-    })) as DBType<Type>[];
+    };
+
+    // an explicit limit asks for a single bounded page
+    if (typeof limit === 'number') {
+      const page = await this.db.query({ ...queryOpts, limit });
+      return page.items as DBType<Type>[];
+    }
+
+    return (await this.db.queryAll(queryOpts)) as DBType<Type>[];
   }
 
   // internal: DB CRUD functions
@@ -215,22 +264,39 @@ abstract class Model<Type extends KeyValueType> {
 
     return ids.map((id) => items?.find((it) => it.id === id));
   }
-  private async DBgetAll() {
-    return (await this.db.query({
+  private async DBgetAll(opts?: {
+    max?: number;
+    fields?: readonly (keyof DBType<Type>)[];
+  }) {
+    const { max, fields } = opts ?? {};
+
+    return (await this.db.queryAll({
       query: {
         primaryKey: ['type', this.type],
         sortKey: NO_SORT_KEY,
       },
+      max,
+      // primary key attributes are always included, so items stay well-formed
+      fields: fields
+        ? ([...new Set(['id', 'type', ...fields])] as string[])
+        : undefined,
     })) as DBType<Type>[];
   }
   private async DBfind(key: string, value: unknown) {
-    return (await this.db.query({
+    return (await this.db.queryAll({
       index: `type-${key}`,
       query: {
         primaryKey: ['type', this.type],
         sortKey: [key, '=', value],
       },
     })) as DBType<Type>[];
+  }
+
+  private encodeCursor(key: KeyType) {
+    return Buffer.from(JSON.stringify(key)).toString('base64');
+  }
+  private decodeCursor(cursor: string) {
+    return JSON.parse(Buffer.from(cursor, 'base64').toString()) as KeyType;
   }
 
   private async DBcreateMultiple(items_: InitialType<Type>[]) {

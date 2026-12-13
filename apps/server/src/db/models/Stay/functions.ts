@@ -139,10 +139,10 @@ export const stayUpdate = h<M.MutationResolvers['stayUpdate']>(
     if (!valid) throw err('INVALID_DATES');
 
     // update
-    const res = updates.reservations;
+    const { reservations, ...rest } = updates;
     const newstay: DBPartial<DBType<DBStay>> = {
-      ...updates,
-      reservationIds: res?.map((r) => {
+      ...rest, // drop original reservations obj
+      reservationIds: reservations?.map((r) => {
         if (r.roomId && r.customText) throw err('INVALID_RESERVATION');
 
         const res: ScalarRoom = { name: r.name };
@@ -257,17 +257,17 @@ function prepReservation(fields: StayCreateMultipleInput) {
   if (!valid) throw err('INVALID_DATES');
 
   // serialize reservations
-  const res = fields.reservations;
-  const stay: InitialType<DBStay> = {
-    ...fields,
-    reservationIds: res.map((r) => {
+  const { reservations, ...rest } = fields;
+  const stay = {
+    ...rest, // drop original reservations obj
+    reservationIds: reservations.map((r) => {
       if (r.roomId && r.customText) throw err('INVALID_RESERVATION');
       const res: ScalarRoom = { name: r.name };
       if (r.roomId) res.roomId = r.roomId;
       if (r.customText) res.customText = r.customText;
       return res;
     }),
-  };
+  } as InitialType<DBStay>;
   return stay;
 }
 

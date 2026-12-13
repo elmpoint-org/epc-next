@@ -21,6 +21,39 @@ export const getCmsPages = h<M.QueryResolvers['cmsPages']>(
   }
 );
 
+const PAGE_SUMMARY_FIELDS = [
+  'id',
+  'slug',
+  'title',
+  'secure',
+  'publish',
+  'contributorIds',
+  'tcreated',
+  'tupdated',
+] as const satisfies (keyof DBType<DBCmsPage>)[];
+
+export const getCmsPagesSummary = h<M.QueryResolvers['cmsPagesSummary']>(
+  scoped('ADMIN', 'EDIT'),
+  async ({ sources }) => {
+    // `CMSPageSummary` fields whose db names differ: contributors <- contributorIds,
+    // timestamp <- tcreated/tupdated. new summary fields belong in PAGE_SUMMARY_FIELDS.
+    const pages = await sources.cms.page.getAll({
+      fields: PAGE_SUMMARY_FIELDS,
+    });
+    return pages as Omit<DBType<DBCmsPage>, '__typename'>[];
+  }
+);
+
+export const getCmsPagesPaginated = h<M.QueryResolvers['cmsPagesPaginated']>(
+  scoped('ADMIN', 'EDIT'),
+  async ({ sources, args: { limit, after } }) => {
+    return sources.cms.page.getAllPaginated({
+      limit,
+      after: after ?? undefined,
+    });
+  }
+);
+
 export const getCmsPage = h<M.QueryResolvers['cmsPage']>(
   loggedIn(),
   async ({ sources, args: { id } }) => {
