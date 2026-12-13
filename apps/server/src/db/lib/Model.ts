@@ -1,4 +1,4 @@
-/* Model.ts - AWS db.js v1.5.0 by mbf. updated 2024.07.06. */
+/* AWS db.js v2.0.1 by mbf. */
 
 import {
   QueryOp,

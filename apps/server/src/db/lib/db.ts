@@ -1,3 +1,5 @@
+/* AWS db.js v2.0.1 by mbf. */
+
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DynamoDBDocumentClient,
@@ -20,6 +22,13 @@ import { ExpressionAttributes } from './ExpressionAttributes';
 
 const dbClient = new DynamoDBClient();
 const db = DynamoDBDocumentClient.from(dbClient);
+
+/** how many times to resend unprocessed batch requests */
+const MAX_BATCH_ATTEMPTS = 3;
+
+/** short exponential backoff between batch retries */
+const backoff = (attempt: number) =>
+  new Promise((r) => setTimeout(r, 100 * 2 ** attempt));
 
 export class SimpleDynamo {
   TableName: string;
@@ -85,7 +94,7 @@ export class SimpleDynamo {
     } = opts;
 
     // run query
-    const { N, V, expressionAttributes } = new ExpressionAttributes();
+    const { N, V, expressionAttributes } = ExpressionAttributes();
     const params: QueryCommandInput = {
       TableName: this.TableName,
       KeyConditionExpression:
@@ -138,13 +147,16 @@ export class SimpleDynamo {
     const { Key, add, remove } = opts;
 
     // setup
-    const { N, V, expressionAttributes } = new ExpressionAttributes();
-    function updateExpression(command: string, object?: KeyValueType) {
-      if (!object || !Object.keys(object ?? {}).length) return '';
-
-      return `${command} ${Object.keys(object)
+    const { N, V, expressionAttributes } = ExpressionAttributes();
+    function setExpression(object?: KeyValueType) {
+      if (!object || !Object.keys(object).length) return '';
+      return `SET ${Object.keys(object)
         .map((key) => `${N(key)} = ${V(object[key])}`)
         .join(', ')} `;
+    }
+    function removeExpression(object?: KeyValueType) {
+      if (!object || !Object.keys(object).length) return '';
+      return `REMOVE ${Object.keys(object).map(N).join(', ')} `;
     }
 
     // run query
@@ -152,8 +164,7 @@ export class SimpleDynamo {
       TableName: this.TableName,
       Key,
       ReturnValues: 'ALL_NEW',
-      UpdateExpression:
-        updateExpression('set', add) + updateExpression('remove', remove),
+      UpdateExpression: setExpression(add) + removeExpression(remove),
       ...expressionAttributes(),
     };
     return (await db.send(new UpdateCommand(params))).Attributes;
@@ -192,12 +203,19 @@ export class SimpleDynamo {
     // run requests
     await Promise.all(
       requests.map(async (req) => {
-        const { UnprocessedItems: unproc } = await db.send(
-          new BatchWriteCommand({
-            RequestItems: req,
-          })
+        let pending = req;
+        for (let attempt = 0; attempt < MAX_BATCH_ATTEMPTS; attempt++) {
+          if (attempt) await backoff(attempt);
+          const { UnprocessedItems } = await db.send(
+            new BatchWriteCommand({ RequestItems: pending })
+          );
+          if (!UnprocessedItems || !Object.keys(UnprocessedItems).length)
+            return;
+          pending = UnprocessedItems;
+        }
+        throw new Error(
+          `DB batchWrite left items unprocessed after ${MAX_BATCH_ATTEMPTS} attempts: ${this.TableName}`
         );
-        console.log(unproc);
       })
     );
   }
@@ -211,22 +229,31 @@ export class SimpleDynamo {
     for (let i = 0; i < Math.ceil(Keys.length / REQLIM); i++) {
       requests.push({
         RequestItems: {
-          [this.TableName]: { Keys: Object.assign([], Keys) },
+          [this.TableName]: {
+            Keys: Keys.slice(i * REQLIM, (i + 1) * REQLIM),
+          },
         },
       });
     }
 
     // run requests
-    const recurse = async (request: BatchGetCommandInput) => {
-      const { Responses, UnprocessedKeys } = await db.send(
-        new BatchGetCommand(request)
+    const getChunk = async (request: BatchGetCommandInput) => {
+      const out = new Array<KeyValueType>();
+      let pending = request.RequestItems;
+      for (let attempt = 0; attempt < MAX_BATCH_ATTEMPTS; attempt++) {
+        if (attempt) await backoff(attempt);
+        const { Responses, UnprocessedKeys } = await db.send(
+          new BatchGetCommand({ RequestItems: pending })
+        );
+        out.push(...(Responses?.[this.TableName] ?? []));
+        if (!UnprocessedKeys || !Object.keys(UnprocessedKeys).length) return out;
+        pending = UnprocessedKeys;
+      }
+      throw new Error(
+        `DB batchGet left keys unprocessed after ${MAX_BATCH_ATTEMPTS} attempts: ${this.TableName}`
       );
-      const out = Responses?.[this.TableName] ?? [];
-      if (Object.keys(UnprocessedKeys ?? {}).length)
-        out.push(await recurse({ RequestItems: UnprocessedKeys }));
-      return out;
     };
-    return (await Promise.all(requests.map(recurse))).flat();
+    return (await Promise.all(requests.map(getChunk))).flat();
   }
 }
 
