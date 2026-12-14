@@ -7,6 +7,7 @@ import type { PhotoGalleryAtts } from './photoGalleryExt';
 import { PhotoGallery } from './component/PhotoGallery';
 import { clx } from '@/util/classConcat';
 import { siteDomain } from '@/util/dev';
+import { encodePath } from '@/util/paths';
 import A from '@/app/_components/_base/A';
 
 export default function PhotoGalleryNodeComponent(
@@ -17,7 +18,7 @@ export default function PhotoGalleryNodeComponent(
   const attrs = props.node.attrs as PhotoGalleryAtts;
 
   const [textValue, setTextValue] = useState(
-    attrs.folder ? `${siteDomain}/cms/files/${attrs.folder}` : '',
+    attrs.folder ? `${siteDomain}/cms/files/${encodePath(attrs.folder)}` : '',
   );
 
   const handleChange = useCallback<ChangeEventHandler<HTMLInputElement>>(
@@ -85,7 +86,13 @@ export default function PhotoGalleryNodeComponent(
                 {attrs.folder.length ? (
                   <>
                     Photos uploaded to{' '}
-                    <A href={`/cms/files/${attrs.folder}`}>/{attrs.folder}</A>{' '}
+                    <A
+                      href={`/cms/files/${encodePath(attrs.folder)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      /{attrs.folder}
+                    </A>{' '}
                     will be shown here.
                   </>
                 ) : (

@@ -1,9 +1,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 
-import { Inside } from '@/util/inferTypes';
-
-import { FileManagerProps } from './FileManager';
+import { FileManagerProps, ListItem } from './FileManager';
 import Checkbox from './Checkbox';
 import { ActionIcon, Tooltip } from '@mantine/core';
 import {
@@ -15,27 +13,27 @@ import {
 import { siteDomain } from '@/util/dev';
 import { IconType } from '@/util/iconType';
 import { clmx } from '@/util/classConcat';
+import { encodePath } from '@/util/paths';
 
 export default function FilesListItem({
-  file,
-  folderParsed,
-  select,
-}: { file: FileType } & FileManagerProps) {
-  const isSelected = useMemo(
-    () => select.isSelected(file.path),
-    [file.path, select],
-  );
+  item,
+  ...props
+}: { item: ListItem } & FileManagerProps) {
+  const { folderParsed, select } = props;
+  const isFolder = item.type === 'folder';
+  const path = item.path;
 
-  const isFolder = file.path.at(-1) === '/';
-  const fileHref = `/cms/file${isFolder ? 's' : ''}/${file.path}`;
-  const readablePath = file.path.replace(folderParsed, '');
+  const isSelected = useMemo(() => select.isSelected(path), [path, select]);
+
+  const fileHref = `/cms/${isFolder ? 'files' : 'file'}/${encodePath(path)}`;
+  const readablePath = path.replace(folderParsed, '');
 
   return (
     <>
       <div
         onClick={(e) => {
           e.currentTarget.focus();
-          select.toggle(file.path);
+          select.toggle(path);
         }}
         data-s={isSelected || null}
         className="group py-1"
@@ -47,9 +45,7 @@ export default function FilesListItem({
             <Checkbox
               checked={isSelected}
               onChange={(v) =>
-                v
-                  ? select.selectFile(file.path)
-                  : select.deselectFile(file.path)
+                v ? select.selectFile(path) : select.deselectFile(path)
               }
             />
 
@@ -107,8 +103,6 @@ export default function FilesListItem({
     </>
   );
 }
-
-type FileType = Inside<FileManagerProps['files']>;
 
 function FileIcon({
   icon: Icon,

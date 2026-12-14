@@ -1,32 +1,40 @@
-import { Fragment } from 'react';
-
-import { IconLoader2 } from '@tabler/icons-react';
+import { Button } from '@mantine/core';
 
 import { useSkeleton } from '@/app/_ctx/skeleton/context';
 
-import { FileManagerProps } from './FileManager';
+import {
+  FileItem,
+  FileManagerProps,
+  FolderItem,
+  ListItem,
+} from './FileManager';
 import FilesListItem from './FilesListItem';
 import SelectionActions from './SelectionActions';
 
-export default function FilesList({
-  newLoad,
-  ...props
-}: { newLoad?: boolean } & FileManagerProps) {
-  const { files } = props;
+export default function FilesList(props: FileManagerProps) {
+  const { files, folders, listState } = props;
+  const { hasError, isComplete, isLoadingMore, onLoadMore } = listState;
   const isSkeleton = useSkeleton();
+  const isEmpty = !files?.length && !folders?.length;
+
+  const items: ListItem[] = [
+    ...(folders ?? []).map((path): FolderItem => ({ type: 'folder', path })),
+    ...(files ?? []).map((f): FileItem => ({ type: 'file', ...f })),
+  ];
 
   return (
     <>
       <div className="flex flex-col gap-2 rounded-lg bg-slate-200 p-4">
         {/* selection actions */}
-        <SelectionActions totalFiles={files?.length} {...props} />
+        <SelectionActions
+          totalFiles={(files?.length ?? 0) + (folders?.length ?? 0)}
+          {...props}
+        />
 
         {/* files list */}
         <div className="flex flex-col">
-          {files?.map((f) => (
-            <Fragment key={f.path}>
-              <FilesListItem file={f} {...props} />
-            </Fragment>
+          {items.map((item) => (
+            <FilesListItem key={item.path} item={item} {...props} />
           ))}
 
           {/* SKELETON */}
@@ -42,19 +50,33 @@ export default function FilesList({
                 </div>
               ))}
 
-          {/* new folder loader */}
-          {!isSkeleton && !files?.length && newLoad && (
-            <div className="my-4 flex flex-row justify-center">
-              <div className="animate-spin text-dgreen">
-                <IconLoader2 className="size-8" />
-              </div>
+          {/* load error */}
+          {!isSkeleton && hasError && (
+            <div className="px-4 py-2 text-sm italic text-red-800">
+              this folder couldn’t be loaded.
             </div>
           )}
 
           {/* no files message */}
-          <div className="hidden px-4 py-2 text-sm italic text-slate-600 first:block">
-            no files
-          </div>
+          {!isSkeleton && !hasError && isEmpty && (
+            <div className="px-4 py-2 text-sm italic text-slate-600">
+              no files
+            </div>
+          )}
+
+          {/* load more */}
+          {!isComplete && (
+            <div className="flex flex-row justify-center pt-2">
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                loading={isLoadingMore}
+                onClick={onLoadMore}
+              >
+                Load more
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </>

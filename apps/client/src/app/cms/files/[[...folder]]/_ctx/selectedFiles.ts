@@ -12,7 +12,10 @@ import { FileManagerProps } from '../_components/FileManager';
 //   selectNone: () => void;
 // };
 
-export function useSelectedFiles(files: FileManagerProps['files']) {
+export function useSelectedFiles(
+  files: FileManagerProps['files'],
+  folders: FileManagerProps['folders'],
+) {
   const [selected, setSelected] = useState<string[]>([]);
   const selectFns = useMemo(
     () =>
@@ -42,7 +45,10 @@ export function useSelectedFiles(files: FileManagerProps['files']) {
           setSelected(ns);
         },
         selectAll() {
-          setSelected(files?.map(({ path }) => path) ?? []);
+          setSelected([
+            ...(files?.map(({ path }) => path) ?? []),
+            ...(folders ?? []),
+          ]);
         },
         selectNone() {
           setSelected([]);
@@ -55,7 +61,7 @@ export function useSelectedFiles(files: FileManagerProps['files']) {
           return folderCount.length > 0;
         },
       }) as const,
-    [files, selected],
+    [files, folders, selected],
   );
 
   return selectFns;

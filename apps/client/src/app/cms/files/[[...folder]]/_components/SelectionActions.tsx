@@ -4,6 +4,7 @@ import { ActionIcon, Checkbox, Tooltip } from '@mantine/core';
 import {
   IconFileImport,
   IconFolderPlus,
+  IconLoader2,
   IconPencilMinus,
   IconPlus,
   IconTrash,
@@ -23,7 +24,7 @@ export default function SelectionActions({
   revalidate,
   totalFiles,
   folderParsed,
-  files,
+  listState,
 }: {
   totalFiles?: number;
 } & FileManagerProps) {
@@ -63,9 +64,14 @@ export default function SelectionActions({
             aria-label="select all"
           />
 
-          <div className="text-sm text-slate-500">
-            <span>{select.count()}</span>
-            <span className="hidden sm:inline"> selected</span>
+          <div className="flex flex-row items-center gap-2 text-sm text-slate-500">
+            <div>
+              <span>{select.count()}</span>
+              <span className="hidden sm:inline"> selected</span>
+            </div>
+            {listState.isFetching && (
+              <IconLoader2 className="size-4 animate-spin text-slate-400" />
+            )}
           </div>
         </div>
 
@@ -146,9 +152,6 @@ export default function SelectionActions({
                 {...modalProps}
                 show={modal === 'RENAME'}
                 path={select.getSelected()[0]}
-                folderContents={
-                  files?.map(({ path }) => path.replace(folderParsed, '')) ?? []
-                }
               />
               <MoveCopyModal
                 {...modalProps}

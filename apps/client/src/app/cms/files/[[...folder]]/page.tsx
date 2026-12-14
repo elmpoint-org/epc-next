@@ -13,8 +13,18 @@ export default async function FilesPage(props: PageArrayOptParams) {
     folder: folder_in
   } = params;
 
+  // page params arrive URL-encoded. attempt decode per segment
   const folder =
-    '/' + (folder_in?.map((f) => decodeURIComponent(f)).join('/') ?? '');
+    '/' +
+    (folder_in
+      ?.map((segment) => {
+        try {
+          return decodeURIComponent(segment);
+        } catch {
+          return segment;
+        }
+      })
+      .join('/') ?? '');
 
   return (
     <>

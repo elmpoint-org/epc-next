@@ -4,29 +4,55 @@ import { Button, CloseButton, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 
 import { graphAuth, graphql } from '@/query/graphql';
+import { VariablesOf } from '@graphql-typed-document-node/core';
 
 import { ModalFrame, ModalFrameFooter, FileModalProps } from '@/app/_components/_base/ModalFrame';
 import FocusOnRender from '@/app/_components/_base/FocusOnRender';
 import OverwriteWarning from '../OverwriteWarning';
+import { FILE_OPERATION_RESULT, notifyFileErrors } from './errors';
+
+const MOVE_FILES = graphql(
+  `
+    mutation CmsFileMove(
+      $changes: [CMSFileMoveChanges!]!
+      $copy: Boolean
+      $overwrite: Boolean
+      $root: String!
+    ) {
+      cmsFileMove(changes: $changes, copy: $copy, overwrite: $overwrite) {
+        ...FileOperationResult
+      }
+      cmsFileCreateFolder(root: $root)
+    }
+  `,
+  [FILE_OPERATION_RESULT],
+);
+
+type MoveChange = VariablesOf<typeof MOVE_FILES>['changes'][number];
 
 export default function MoveCopyModal(
   props: { selected: string[] } & FileModalProps,
 ) {
   const { show, onHide, currentFolder, selected } = props;
 
-  const filenames = selected.map((path) => path.replace(currentFolder, ''));
+  const filenames = selected.map((path) =>
+    path.startsWith(currentFolder) ? path.slice(currentFolder.length) : path,
+  );
 
   const [text, setText] = useState('');
   const textboxRef = useRef<HTMLInputElement | null>(null);
 
-  // overwrite warning
-  const [warning, setWarning] = useState(false);
+  // failed changes waiting on an overwrite confirmation
+  const [confirmNeeded, setConfirmNeeded] = useState<{
+    changes: MoveChange[];
+    copy: boolean;
+  } | null>(null);
 
   // show folder on load
   useEffect(() => {
     if (!show) return;
     setText('/' + currentFolder);
-    setWarning(false);
+    setConfirmNeeded(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show]);
 
@@ -42,53 +68,38 @@ export default function MoveCopyModal(
   const [isLoading, loading] = useTransition();
   function handleSubmit(shouldCopy: boolean) {
     loading(async () => {
-      // first, check for file conflicts in new location
-      if (!warning) {
-        const { data } = await graphAuth(
-          graphql(`
-            query Files($root: String) {
-              cmsFiles(root: $root) {
-                files {
-                  path
-                }
-              }
-            }
-          `),
-          { root: parsed },
-        );
-        const conflicts = data?.cmsFiles?.files.filter(({ path }) =>
-          filenames.includes(path.replace(parsed, '')),
-        );
-        if (conflicts?.length) {
-          setWarning(true);
-          return;
-        }
-      }
+      const changes =
+        confirmNeeded?.changes ??
+        filenames.map<MoveChange>((name, i) => ({
+          path: selected[i],
+          newPath: parsed + name,
+        }));
+      const copy = confirmNeeded?.copy ?? shouldCopy;
 
-      // now, perform move/copy operation
-      const { data, errors } = await graphAuth(
-        graphql(`
-          mutation CmsFileMove(
-            $changes: [CMSFileMoveChanges!]!
-            $copy: Boolean
-            $root: String!
-          ) {
-            cmsFileMove(changes: $changes, copy: $copy)
-            cmsFileCreateFolder(root: $root)
-          }
-        `),
-        {
-          changes: filenames.map((name, i) => ({
-            path: selected[i],
-            newPath: parsed + name,
-          })),
-          copy: shouldCopy,
-          root: parsed,
-        },
-      );
+      const { data, errors } = await graphAuth(MOVE_FILES, {
+        changes,
+        copy,
+        overwrite: !!confirmNeeded,
+        root: parsed,
+      });
       if (errors || !data?.cmsFileMove) {
         console.log(errors?.[0].code ?? errors);
         notifications.show({ color: 'red', message: 'An error occurred.' });
+        return;
+      }
+
+      const results = data.cmsFileMove;
+      const conflicts = results.flatMap((result, i) =>
+        result.error === 'FILE_EXISTS' ? [changes[i]] : [],
+      );
+      notifyFileErrors(
+        results.filter((result) => result.error !== 'FILE_EXISTS'),
+        copy ? 'copied' : 'moved',
+      );
+
+      // existing files are only replaced once the user confirms
+      if (conflicts.length) {
+        setConfirmNeeded({ changes: conflicts, copy });
         return;
       }
 
@@ -120,11 +131,12 @@ export default function MoveCopyModal(
               value={text}
               onChange={({ currentTarget: { value: v } }) => setText(v)}
               rightSection={<CloseButton onClick={() => setText('')} />}
+              disabled={!!confirmNeeded}
             />
             <FocusOnRender el={textboxRef} />
 
             {/* overwrite warning */}
-            {warning && <OverwriteWarning />}
+            {confirmNeeded && <OverwriteWarning />}
 
             {/* footer */}
             <ModalFrameFooter>

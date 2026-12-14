@@ -5,6 +5,7 @@ import { IconHome2 } from '@tabler/icons-react';
 
 import { FileManagerProps } from './FileManager';
 import A from '@/app/_components/_base/A';
+import { encodePath } from '@/util/paths';
 
 const HOME_FOLDER_PREFIX = (
   <IconHome2
@@ -53,7 +54,7 @@ function Breadcrumb({
   return (
     <>
       <A
-        href={'/cms/files' + path}
+        href={'/cms/files' + encodePath(path)}
         onClick={(e) => {
           e.preventDefault();
           onClick?.();
